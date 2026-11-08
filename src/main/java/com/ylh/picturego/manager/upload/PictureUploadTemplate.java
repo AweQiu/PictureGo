@@ -80,7 +80,7 @@ public abstract class PictureUploadTemplate {
                 if (objectList.size() > 1) {
                     thumbnailCiObject = objectList.get(1);
                 }
-                return buildResult(originalFilename, compressedObject, thumbnailCiObject);
+                return buildResult(originalFilename, compressedObject, thumbnailCiObject, imageInfo);
             }
             return buildResult(imageInfo, uploadPath, originalFilename, tempFile);
         } catch (Exception e) {
@@ -96,9 +96,10 @@ public abstract class PictureUploadTemplate {
      * 构建上传结果
      * @param originalFilename 原始文件名
      * @param compressedObject 压缩后的图片信息
+     * @param imageInfo 图片信息
      * @return 上传结果
      */
-    private UploadPictureResult buildResult(String originalFilename, CIObject compressedObject, CIObject thumbnailCiObject) {
+    private UploadPictureResult buildResult(String originalFilename, CIObject compressedObject, CIObject thumbnailCiObject, ImageInfo imageInfo) {
         // 封装返回结果
         double picScale = NumberUtil.round(compressedObject.getWidth() * 1.0 / compressedObject.getHeight(), 2).doubleValue();
         // 返回上传结果
@@ -111,6 +112,7 @@ public abstract class PictureUploadTemplate {
                 .picHeight(compressedObject.getHeight())
                 .picScale(picScale)
                 .picFormat(compressedObject.getFormat())
+                .picColor(imageInfo.getAve())
                 .build();
     }
 
@@ -134,6 +136,7 @@ public abstract class PictureUploadTemplate {
                 .picHeight(imageInfo.getHeight())
                 .picScale(picScale)
                 .picFormat(imageInfo.getFormat())
+                .picColor(imageInfo.getAve())
                 .build();
     }
 

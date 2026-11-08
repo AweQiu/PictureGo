@@ -21,6 +21,7 @@
             <result property="picHeight" column="picHeight" />
             <result property="picScale" column="picScale" />
             <result property="picFormat" column="picFormat" />
+            <result property="picColor" column="picColor" />
             <result property="userId" column="userId" />
             <result property="spaceId" column="spaceId" />
             <result property="createTime" column="createTime" />
@@ -30,9 +31,9 @@
     </resultMap>
 
     <sql id="Base_Column_List">
-        id,thumbnailUrl,url,name,introduction,category,tags,
+        id,url,thumbnailUrl,name,introduction,category,tags,
         reviewStatus,reviewMessage,reviewerId,reviewTime,
-        picSize,picWidth,picHeight,picScale,picFormat,
+        picSize,picWidth,picHeight,picScale,picFormat,picColor,
         spaceId,userId,createTime,editTime,updateTime,isDelete
     </sql>
 </mapper>

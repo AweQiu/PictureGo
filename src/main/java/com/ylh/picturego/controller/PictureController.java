@@ -231,4 +231,11 @@ public class PictureController {
         ThrowUtils.throwException(searchPictureByPictureRequest == null, ErrorCode.PARAMS_ERROR);
         return ResultUtils.success(pictureService.searchPictureByPicture(searchPictureByPictureRequest));
     }
+
+    @PostMapping("/search/color")
+    public Result<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest searchPictureByColorRequest, HttpServletRequest request) {
+        ThrowUtils.throwException(searchPictureByColorRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(pictureService.searchPictureByColor(searchPictureByColorRequest, loginUser));
+    }
 }

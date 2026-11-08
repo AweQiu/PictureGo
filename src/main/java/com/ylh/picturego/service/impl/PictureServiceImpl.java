@@ -33,6 +33,7 @@ import com.ylh.picturego.service.PictureService;
 import com.ylh.picturego.mapper.PictureMapper;
 import com.ylh.picturego.service.SpaceService;
 import com.ylh.picturego.service.UserService;
+import com.ylh.picturego.utils.ColorSimilarUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
@@ -43,12 +44,10 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.awt.*;
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.Date;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -169,6 +168,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
                 .picHeight(uploadPictureResult.getPicHeight())
                 .picScale(uploadPictureResult.getPicScale())
                 .picFormat(uploadPictureResult.getPicFormat())
+                .picColor(uploadPictureResult.getPicColor())
                 .userId(loginUser.getId())
                 .spaceId(spaceId) // 指定空间id
                 .build();
@@ -690,6 +690,47 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 调用图片搜索接口
         List<ImageSearchResult> resultList = ImageSearchApiFacade.searchImage(picture.getUrl());
         return resultList;
+    }
+
+    @Override
+    public List<PictureVO> searchPictureByColor(SearchPictureByColorRequest searchPictureByColorRequest, User loginUser) {
+        // 校验参数
+        Long spaceId = searchPictureByColorRequest.getSpaceId();
+        String picColor = searchPictureByColorRequest.getPicColor();
+        ThrowUtils.throwException(spaceId == null || StrUtil.isBlank(picColor), ErrorCode.PARAMS_ERROR, "参数不可为空");
+        ThrowUtils.throwException(loginUser == null, ErrorCode.NO_AUTH_ERROR, "用户未登录");
+        // 校验空间权限
+        Space space = spaceService.getById(spaceId);
+        ThrowUtils.throwException(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        ThrowUtils.throwException(!space.getUserId().equals(loginUser.getId()), ErrorCode.NO_AUTH_ERROR, "无权限访问");
+        // 查询所有图片主色调
+        List<Picture> pictureList = this.lambdaQuery()
+                .eq(Picture::getSpaceId, spaceId)
+                .isNotNull(Picture::getPicColor)
+                .list();
+        // 没有图片返回空列表
+        if (pictureList.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // 转化Color对象
+        Color targetColor = Color.decode(picColor);
+        // 计算相似度并排序
+        List<PictureVO> sortedPictures = pictureList.stream()
+                .sorted(Comparator.comparingDouble(picture -> {
+                    // 计算相似度
+                    String hexColor = picture.getPicColor();
+                    // 主色调字段为空的图片排到最后
+                    if (StrUtil.isBlank(hexColor)) {
+                        return Double.MAX_VALUE;
+                    }
+                    Color pictureColor = Color.decode(hexColor);
+                    return -ColorSimilarUtil.calculateSimilarity(targetColor, pictureColor);
+                }))
+                .limit(10)
+                .map(PictureVO::objToVo)
+                .toList();
+        // 返回结果
+        return sortedPictures;
     }
 }
 

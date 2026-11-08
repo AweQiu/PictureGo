@@ -58,7 +58,7 @@ public interface PictureService extends IService<Picture> {
     void updatePicture(PictureUpdateRequest pictureUpdateRequest, User loginUser);
 
     /**
-     * 获取图片信息
+     * 获取图片信息（填充用户信息）
      * @param picture 图片
      * @return 图片信息
      */
@@ -157,5 +157,18 @@ public interface PictureService extends IService<Picture> {
      */
     void checkPictureAuth(Picture picture, User loginUser);
 
+    /**
+     * 根据图片搜索图片
+     * @param searchPictureByPictureRequest 搜索图片请求
+     * @return 图片搜索结果
+     */
     List<ImageSearchResult> searchPictureByPicture(SearchPictureByPictureRequest searchPictureByPictureRequest);
+
+    /**
+     * 根据颜色搜索图片
+     * @param searchPictureByColorRequest 搜索图片请求
+     * @param loginUser 登录用户
+     * @return 图片列表
+     */
+    List<PictureVO> searchPictureByColor(SearchPictureByColorRequest searchPictureByColorRequest, User loginUser);
 }
