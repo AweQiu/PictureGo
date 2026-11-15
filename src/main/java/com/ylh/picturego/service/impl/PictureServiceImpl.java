@@ -33,7 +33,7 @@ import com.ylh.picturego.service.PictureService;
 import com.ylh.picturego.mapper.PictureMapper;
 import com.ylh.picturego.service.SpaceService;
 import com.ylh.picturego.service.UserService;
-import com.ylh.picturego.utils.ColorSimilarUtil;
+import com.ylh.picturego.utils.ColorUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
@@ -724,13 +724,73 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
                         return Double.MAX_VALUE;
                     }
                     Color pictureColor = Color.decode(hexColor);
-                    return -ColorSimilarUtil.calculateSimilarity(targetColor, pictureColor);
+                    return -ColorUtil.calculateSimilarity(targetColor, pictureColor);
                 }))
                 .limit(10)
                 .map(PictureVO::objToVo)
                 .toList();
         // 返回结果
         return sortedPictures;
+    }
+
+    @Override
+    public void editPictureByBatch(PictureEditByBatchRequest pictureEditByBatchRequest, User loginUser) {
+        // 参数校验
+        List<Long> pictureIdList = pictureEditByBatchRequest.getPictureIdList();
+        Long spaceId = pictureEditByBatchRequest.getSpaceId();
+        String category = pictureEditByBatchRequest.getCategory();
+        List<String> tags = pictureEditByBatchRequest.getTags();
+        ThrowUtils.throwException(
+                CollUtil.isEmpty(pictureIdList) || spaceId == null || StrUtil.isBlank(category) || CollUtil.isEmpty(tags),
+                ErrorCode.PARAMS_ERROR
+        );
+        ThrowUtils.throwException(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        // 空间权限校验
+        Space space = spaceService.getById(spaceId);
+        ThrowUtils.throwException(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        ThrowUtils.throwException(!space.getUserId().equals(loginUser.getId()), ErrorCode.NO_AUTH_ERROR, "无权限访问");
+        // 判断图片是否存在（仅选择需要字段）
+        List<Picture> pictureList = this.lambdaQuery()
+                .select(Picture::getId, Picture::getSpaceId)
+                .eq(Picture::getSpaceId, spaceId)
+                .in(Picture::getId, pictureIdList)
+                .list();
+        ThrowUtils.throwException(CollUtil.isEmpty(pictureList), ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        // 更新分类和标签
+        pictureList.forEach(picture -> {
+            if (StrUtil.isNotBlank(category)) {
+                picture.setCategory(category);
+            }
+            if (CollUtil.isNotEmpty(tags)) {
+                picture.setTags(JSONUtil.toJsonStr(tags));
+            }
+        });
+        // 批量重命名
+        String nameRule = pictureEditByBatchRequest.getNameRule();
+        renameWithRule(pictureList, nameRule);
+        // 操作数据库
+        ThrowUtils.throwException(!this.updateBatchById(pictureList), ErrorCode.OPERATION_ERROR, "批量编辑失败");
+    }
+
+    /**
+     * 根据规则重命名图片
+     * @param pictureList 图片列表
+     * @param nameRule 重命名规则（名称{序号}）
+     */
+    private void renameWithRule(List<Picture> pictureList, String nameRule) {
+        if (StrUtil.isBlank(nameRule)) {
+            return;
+        }
+        int i = 1;
+        try {
+            for (Picture picture : pictureList) {
+                String newName = nameRule.replaceAll("\\{序号}", String.valueOf(i++));
+                picture.setName(newName);
+            }
+        } catch (Exception e) {
+            log.error("名称解析错误", e);
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "名称解析错误");
+        }
     }
 }
 

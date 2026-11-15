@@ -12,6 +12,7 @@ import {
 import {
   deletePicture,
   editPicture,
+  editPictureByBatch,
   listPictureTagCategory,
   listPictureVOByPage,
   uploadPicture,
@@ -148,6 +149,10 @@ function openDetail(picture: PictureVO) {
   router.push({ name: 'pictureDetail', params: { id: picture.id } })
 }
 
+function openPictureSearch(picture: PictureVO) {
+  router.push({ name: 'pictureSearch', params: { id: picture.id } })
+}
+
 // ---------- 编辑图片 ----------
 const categoryOptions = ref<string[]>([])
 const tagOptions = ref<string[]>([])
@@ -210,6 +215,72 @@ async function handleEditSubmit() {
     message.error(error instanceof Error ? error.message : '保存失败')
   } finally {
     editLoading.value = false
+  }
+}
+
+// ---------- 批量编辑 ----------
+const batchEditVisible = ref(false)
+const batchEditLoading = ref(false)
+const batchEditForm = reactive({
+  category: undefined as string | undefined,
+  tags: [] as string[],
+  nameRule: '',
+})
+
+const batchNamePreview = computed(() => {
+  const nameRule = batchEditForm.nameRule.trim()
+  if (!nameRule.includes('{序号}')) return ''
+  return Array.from({ length: Math.min(3, pictureList.value.length) }, (_, index) =>
+    nameRule.replace(/\{序号\}/g, String(index + 1)),
+  ).join('、')
+})
+
+function openBatchEdit() {
+  if (pictureList.value.length === 0) {
+    message.warning('当前页暂无可编辑图片')
+    return
+  }
+  Object.assign(batchEditForm, {
+    category: undefined,
+    tags: [],
+    nameRule: '',
+  })
+  batchEditVisible.value = true
+}
+
+async function handleBatchEditSubmit() {
+  if (!space.value || pictureList.value.length === 0) return
+  const category = batchEditForm.category?.trim()
+  const tags = batchEditForm.tags.map((tag) => tag.trim()).filter(Boolean)
+  const nameRule = batchEditForm.nameRule.trim()
+  if (!category) {
+    message.warning('请选择或输入图片分类')
+    return
+  }
+  if (tags.length === 0) {
+    message.warning('请选择或输入图片标签')
+    return
+  }
+  if (nameRule && !nameRule.includes('{序号}')) {
+    message.warning('命名规则需要包含 {序号}')
+    return
+  }
+  batchEditLoading.value = true
+  try {
+    await editPictureByBatch({
+      pictureIdList: pictureList.value.map((picture) => picture.id),
+      spaceId: space.value.id,
+      category,
+      tags,
+      nameRule: nameRule || undefined,
+    })
+    message.success(`已批量编辑当前页 ${pictureList.value.length} 张图片`)
+    batchEditVisible.value = false
+    fetchPictures()
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '批量编辑失败')
+  } finally {
+    batchEditLoading.value = false
   }
 }
 
@@ -384,6 +455,7 @@ onMounted(async () => {
           </a-form-item>
           <div class="query-primary-actions">
             <a-button type="primary" @click="handleSearch">搜索</a-button>
+            <a-button :disabled="pictureList.length === 0" @click="openBatchEdit">批量编辑</a-button>
           </div>
         </div>
         <div class="filter-toggle-row">
@@ -478,6 +550,15 @@ onMounted(async () => {
               </div>
             </div>
             <div class="gallery-actions">
+              <a-button
+                type="text"
+                size="small"
+                class="action-btn"
+                @click.stop="openPictureSearch(picture)"
+              >
+                <template #icon><SearchOutlined /></template>
+                搜图
+              </a-button>
               <a-button type="text" size="small" class="action-btn" @click.stop="openEdit(picture)">
                 <template #icon><EditOutlined /></template>
                 编辑
@@ -517,6 +598,54 @@ onMounted(async () => {
       </a-empty>
     </a-card>
   </a-spin>
+
+  <a-modal
+    v-model:open="batchEditVisible"
+    title="批量编辑"
+    ok-text="确定"
+    cancel-text="取消"
+    width="520px"
+    :confirm-loading="batchEditLoading"
+    centered
+    @ok="handleBatchEditSubmit"
+  >
+    <a-alert
+      :message="`将编辑当前页的 ${pictureList.length} 张图片`"
+      description="分类和标签将应用到这些图片，命名规则选填。"
+      type="info"
+      show-icon
+      class="batch-edit-tip"
+    />
+    <a-form layout="vertical">
+      <a-form-item label="图片分类" required>
+        <a-auto-complete
+          v-model:value="batchEditForm.category"
+          placeholder="请选择或输入分类"
+          :options="categoryOptions.map((item) => ({ value: item }))"
+          allow-clear
+        />
+      </a-form-item>
+      <a-form-item label="图片标签" required>
+        <a-select
+          v-model:value="batchEditForm.tags"
+          mode="tags"
+          placeholder="请选择或输入标签"
+          :options="tagOptions.map((item) => ({ value: item, label: item }))"
+          allow-clear
+        />
+      </a-form-item>
+      <a-form-item label="命名规则" extra="序号从 1 开始，例如：图片{序号}">
+        <a-input
+          v-model:value="batchEditForm.nameRule"
+          placeholder="选填，例如：图片{序号}"
+          allow-clear
+        />
+        <p v-if="batchNamePreview" class="batch-name-preview">
+          命名预览：{{ batchNamePreview }}
+        </p>
+      </a-form-item>
+    </a-form>
+  </a-modal>
 
   <a-modal
     v-model:open="editVisible"
@@ -688,6 +817,8 @@ onMounted(async () => {
 
 .query-primary-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   padding-top: 30px;
 }
 
@@ -899,6 +1030,17 @@ onMounted(async () => {
   display: flex;
   justify-content: center;
   margin-top: 20px;
+}
+
+.batch-edit-tip {
+  margin-bottom: 20px;
+}
+
+.batch-name-preview {
+  margin: 8px 0 0;
+  color: #8c8c8c;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .edit-body {

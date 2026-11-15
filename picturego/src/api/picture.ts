@@ -56,12 +56,20 @@ export function editPicture(data: PictureEditRequest) {
   return request.post<unknown, boolean>('/picture/edit', data)
 }
 
+export function editPictureByBatch(data: PictureEditByBatchRequest) {
+  return request.post<unknown, boolean>('/picture/edit/batch', data)
+}
+
 export function deletePicture(data: DeleteRequest) {
   return request.post<unknown, boolean>('/picture/delete', data)
 }
 
 export function reviewPicture(data: PictureReviewRequest) {
   return request.post<unknown, boolean>('/picture/review', data)
+}
+
+export function searchPictureByPicture(data: SearchPictureByPictureRequest) {
+  return request.post<unknown, ImageSearchResult[]>('/picture/search/picture', data)
 }
 
 export function listPictureTagCategory() {

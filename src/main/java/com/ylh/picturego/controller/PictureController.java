@@ -232,10 +232,30 @@ public class PictureController {
         return ResultUtils.success(pictureService.searchPictureByPicture(searchPictureByPictureRequest));
     }
 
+    /**
+     * 根据颜色搜索图片
+     * @param searchPictureByColorRequest 图片搜索请求
+     * @param request 请求
+     * @return 图片搜索结果
+     */
     @PostMapping("/search/color")
     public Result<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest searchPictureByColorRequest, HttpServletRequest request) {
         ThrowUtils.throwException(searchPictureByColorRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(pictureService.searchPictureByColor(searchPictureByColorRequest, loginUser));
+    }
+
+    /**
+     * 批量编辑图片（管理员）
+     * @param pictureEditByBatchRequest 图片批量编辑请求
+     * @param request 请求
+     * @return 是否编辑成功
+     */
+    @PostMapping("/edit/batch")
+    public Result<Boolean> editPictureByBatch(@RequestBody PictureEditByBatchRequest pictureEditByBatchRequest, HttpServletRequest request) {
+        ThrowUtils.throwException(pictureEditByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        pictureService.editPictureByBatch(pictureEditByBatchRequest, loginUser);
+        return ResultUtils.success(true);
     }
 }

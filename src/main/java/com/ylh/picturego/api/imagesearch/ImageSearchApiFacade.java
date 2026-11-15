@@ -25,8 +25,4 @@ public class ImageSearchApiFacade {
         return imageList;
     }
 
-    public static void main(String[] args) {
-        List<ImageSearchResult> imageList = searchImage("https://cn.bing.com/th?id=OHR.StileCrossing_ZH-CN9811465935_UHD.jpg&rf=LaDigue_UHD.jpg&pid=hp&w=3840&h=2160&rs=1&c=4");
-        System.out.println("结果列表：" + imageList);
-    }
 }

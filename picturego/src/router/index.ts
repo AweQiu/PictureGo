@@ -67,6 +67,12 @@ const router = createRouter({
           meta: { title: '用户管理', requiresAdmin: true },
         },
         {
+          path: 'picture/:id/search',
+          name: 'pictureSearch',
+          component: () => import('../pages/PictureSearchPage.vue'),
+          meta: { title: '以图搜图' },
+        },
+        {
           path: 'picture/:id',
           name: 'pictureDetail',
           component: () => import('../pages/PictureDetailPage.vue'),

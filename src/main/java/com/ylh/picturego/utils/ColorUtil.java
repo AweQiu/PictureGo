@@ -2,7 +2,7 @@ package com.ylh.picturego.utils;
 
 import java.awt.*;
 
-public class ColorSimilarUtil {
+public class ColorUtil {
 
     /**
      * 计算两个颜色的相似度
@@ -38,5 +38,9 @@ public class ColorSimilarUtil {
         Color c2 = Color.decode(hexColor2);
         // 计算相似度
         return calculateSimilarity(c1, c2);
+    }
+
+    public static double getStandardColor(Color color1, Color color2) {
+        return 0;
     }
 }

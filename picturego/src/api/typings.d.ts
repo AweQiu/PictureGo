@@ -114,6 +114,7 @@ interface Picture {
   picHeight: number
   picScale: number
   picFormat: string
+  picColor: string
   userId: string
   spaceId: string
   createTime: string
@@ -136,6 +137,7 @@ interface PictureVO {
   picHeight: number
   picScale: number
   picFormat: string
+  picColor: string
   userId: string
   spaceId: string
   createTime: string
@@ -157,6 +159,7 @@ interface PictureQueryRequest {
   reviewStatus?: number
   reviewMessage?: string
   reviewerId?: number | string
+  reviewTime?: string
   picSize?: number
   picWidth?: number
   picHeight?: number
@@ -165,6 +168,7 @@ interface PictureQueryRequest {
   searchText?: string
   userId?: number | string
   spaceId?: number | string
+  isPublic?: boolean
   startEditTime?: string
   endEditTime?: string
 }
@@ -175,6 +179,14 @@ interface PictureEditRequest {
   introduction?: string
   category?: string
   tags?: string[]
+}
+
+interface PictureEditByBatchRequest {
+  pictureIdList?: Array<number | string>
+  spaceId?: number | string
+  category?: string
+  tags?: string[]
+  nameRule?: string
 }
 
 interface PictureUpdateRequest {
@@ -199,6 +211,20 @@ interface PictureUploadByBatchRequest {
   searchText?: string
   count?: number
   namePrefix?: string
+}
+
+interface SearchPictureByPictureRequest {
+  pictureId?: number | string
+}
+
+interface SearchPictureByColorRequest {
+  picColor?: string
+  spaceId?: number | string
+}
+
+interface ImageSearchResult {
+  thumbUrl?: string
+  fromUrl?: string
 }
 
 interface PictureReviewRequest {
