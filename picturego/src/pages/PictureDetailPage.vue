@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons-vue'
 import {
   deletePicture,
+  editPicture,
   getPictureById,
   getPictureVOById,
   listPictureTagCategory,
@@ -18,6 +19,7 @@ import {
   updatePicture,
   uploadPicture,
 } from '../api/picture'
+import PictureEditorModal from '../components/PictureEditorModal.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { PIC_REVIEW_STATUS } from '../constants/enums'
 import { useUserStore } from '../store/user'
@@ -32,11 +34,10 @@ const picture = ref<PictureVO | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
 
-/** 编辑 / 删除仅管理员可见 */
 const canManage = computed(() => userStore.isAdmin)
 
-/** 替换图片文件：管理员或图片作者本人可操作（与后端权限一致） */
-const canReupload = computed(
+/** 管理员或图片作者本人可编辑、重传和删除（与后端权限一致） */
+const canOperate = computed(
   () =>
     canManage.value ||
     (!!picture.value && picture.value.userId === userStore.loginUser?.id),
@@ -113,7 +114,31 @@ async function handleReupload(file: File) {
   return false
 }
 
-// ---------- 编辑（管理员） ----------
+// ---------- 图片在线编辑 ----------
+const imageEditorVisible = ref(false)
+const imageEditorSaving = ref(false)
+
+async function handleEditorSave(file: File) {
+  const target = picture.value
+  if (!target) return
+  if (file.size > 5 * 1024 * 1024) {
+    message.error('编辑后的图片大小不能超过 5MB')
+    return
+  }
+  imageEditorSaving.value = true
+  try {
+    await uploadPicture(file, { id: target.id })
+    message.success('图片已保存并重新上传')
+    imageEditorVisible.value = false
+    await fetchDetail()
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '保存图片失败')
+  } finally {
+    imageEditorSaving.value = false
+  }
+}
+
+// ---------- 编辑信息 ----------
 const editVisible = ref(false)
 const editLoading = ref(false)
 const editForm = reactive({
@@ -157,13 +182,18 @@ async function handleEditSubmit() {
   }
   editLoading.value = true
   try {
-    await updatePicture({
+    const payload = {
       id: target.id,
       name: editForm.name.trim(),
       introduction: editForm.introduction.trim() || undefined,
       category: editForm.category || undefined,
       tags: editForm.tags,
-    })
+    }
+    if (canManage.value) {
+      await updatePicture(payload)
+    } else {
+      await editPicture(payload)
+    }
     message.success('图片信息已更新')
     editVisible.value = false
     fetchDetail()
@@ -174,7 +204,7 @@ async function handleEditSubmit() {
   }
 }
 
-// ---------- 删除（管理员） ----------
+// ---------- 删除 ----------
 const deleteLoading = ref(false)
 
 async function handleDelete() {
@@ -344,14 +374,18 @@ onMounted(() => {
             <template #icon><DownloadOutlined /></template>
             免费下载
           </a-button>
-          <template v-if="canManage">
-            <a-button @click="openReview">
-              <template #icon><AuditOutlined /></template>
-              审核
-            </a-button>
+          <a-button v-if="canManage" @click="openReview">
+            <template #icon><AuditOutlined /></template>
+            审核
+          </a-button>
+          <template v-if="canOperate">
             <a-button @click="openEdit">
               <template #icon><EditOutlined /></template>
-              编辑
+              编辑信息
+            </a-button>
+            <a-button @click="imageEditorVisible = true">
+              <template #icon><EditOutlined /></template>
+              编辑图片
             </a-button>
             <a-popconfirm
               title="确定删除该图片吗？"
@@ -365,7 +399,7 @@ onMounted(() => {
               </a-button>
             </a-popconfirm>
           </template>
-          <a-button v-if="canReupload" @click="reuploadVisible = true">
+          <a-button v-if="canOperate" @click="reuploadVisible = true">
             <template #icon><CloudUploadOutlined /></template>
             重新上传
           </a-button>
@@ -431,9 +465,18 @@ onMounted(() => {
     </a-upload-dragger>
   </a-modal>
 
+  <PictureEditorModal
+    v-if="picture"
+    v-model:open="imageEditorVisible"
+    :image-url="picture.url"
+    :image-name="picture.name"
+    :saving="imageEditorSaving"
+    @save="handleEditorSave"
+  />
+
   <a-modal
     v-model:open="editVisible"
-    title="编辑图片"
+    title="编辑信息"
     ok-text="保存"
     cancel-text="取消"
     :confirm-loading="editLoading"
