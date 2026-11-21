@@ -36,3 +36,7 @@ cos:
     secretKey: ${COS_SECRET_KEY}
     region: ${COS_REGION}
     bucket: ${COS_BUCKET}
+
+# 阿里云百炼API Key
+aliYunAI:
+  apiKey: ${ALIYUN_API_KEY}

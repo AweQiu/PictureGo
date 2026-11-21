@@ -1,7 +1,11 @@
 package com.ylh.picturego.controller;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ylh.picturego.annotation.AuthCheck;
+import com.ylh.picturego.api.aliyunai.AliYunAiApi;
+import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskResponse;
+import com.ylh.picturego.api.aliyunai.model.GetOutPaintingTaskResponse;
 import com.ylh.picturego.api.imagesearch.model.ImageSearchResult;
 import com.ylh.picturego.common.DeleteRequest;
 import com.ylh.picturego.common.Result;
@@ -32,6 +36,9 @@ public class PictureController {
 
     @Resource
     private PictureService pictureService;
+
+    @Resource
+    private AliYunAiApi aliYunAiApi;
 
     /**
      * 上传本地图片
@@ -257,5 +264,33 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         pictureService.editPictureByBatch(pictureEditByBatchRequest, loginUser);
         return ResultUtils.success(true);
+    }
+
+    /**
+     * 创建AI扩图任务
+     * @param createPictureOutPaintingTaskRequest 创建AI扩图任务请求
+     * @param request 请求
+     * @return 创建AI扩图任务响应
+     */
+    @PostMapping("/out_painting/create_task")
+    public Result<CreateOutPaintingTaskResponse> createPictureOutPaintingTask(@RequestBody CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, HttpServletRequest request) {
+        ThrowUtils.throwException(
+                createPictureOutPaintingTaskRequest == null ||
+                createPictureOutPaintingTaskRequest.getPictureId() == null,
+                ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        CreateOutPaintingTaskResponse createOutPaintingTaskResponse = pictureService.createPictureOutPaintingTask(createPictureOutPaintingTaskRequest, loginUser);
+        return ResultUtils.success(createOutPaintingTaskResponse);
+    }
+
+    /**
+     * 获取AI扩图任务
+     * @param taskId 任务ID
+     * @return AI扩图任务
+     */
+    @GetMapping("/out_painting/get_task")
+    public Result<GetOutPaintingTaskResponse> getPictureOutPaintingTask(String taskId) {
+        ThrowUtils.throwException(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR, "任务ID不能为空");
+        return ResultUtils.success(aliYunAiApi.getOutPaintingTask(taskId));
     }
 }

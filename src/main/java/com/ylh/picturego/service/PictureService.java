@@ -3,6 +3,7 @@ package com.ylh.picturego.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.ylh.picturego.api.imagesearch.model.ImageSearchResult;
 import com.ylh.picturego.model.dto.picture.*;
 import com.ylh.picturego.model.entity.Picture;
@@ -176,7 +177,14 @@ public interface PictureService extends IService<Picture> {
      * 批量编辑图片
      *
      * @param pictureEditByBatchRequest 图片批量编辑请求
-     * @param loginUser                 登录用户
+     * @param loginUser 登录用户
      */
     void editPictureByBatch(PictureEditByBatchRequest pictureEditByBatchRequest, User loginUser);
+
+    /**
+     * 创建图片扩图任务
+     * @param createPictureOutPaintingTaskRequest 创建图片扩图任务请求
+     * @param loginUser 登录用户
+     */
+    CreateOutPaintingTaskResponse createPictureOutPaintingTask(CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, User loginUser);
 }

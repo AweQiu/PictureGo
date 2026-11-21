@@ -10,6 +10,9 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ylh.picturego.api.aliyunai.AliYunAiApi;
+import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskRequest;
+import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.ylh.picturego.api.imagesearch.ImageSearchApiFacade;
 import com.ylh.picturego.api.imagesearch.model.ImageSearchResult;
 import com.ylh.picturego.exception.BusinessException;
@@ -84,6 +87,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
 
     @Resource
     private MultiLevelCache multiLevelCache;
+
+    @Resource
+    private AliYunAiApi aliYunAiApi;
 
     @Override
     public void validPicture(Picture picture) {
@@ -770,6 +776,24 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         renameWithRule(pictureList, nameRule);
         // 操作数据库
         ThrowUtils.throwException(!this.updateBatchById(pictureList), ErrorCode.OPERATION_ERROR, "批量编辑失败");
+    }
+
+    @Override
+    public CreateOutPaintingTaskResponse createPictureOutPaintingTask(CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, User loginUser) {
+        // 获取图片信息
+        Long pictureId = createPictureOutPaintingTaskRequest.getPictureId();
+        Picture picture = this.getPictureById(pictureId);
+        ThrowUtils.throwException(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        // 权限校验
+        checkPictureAuth(picture, loginUser);
+        // 构造扩图任务请求
+        CreateOutPaintingTaskRequest taskRequest = new CreateOutPaintingTaskRequest();
+        CreateOutPaintingTaskRequest.Input input = new CreateOutPaintingTaskRequest.Input();
+        input.setImageUrl(picture.getUrl());
+        taskRequest.setInput(input);
+        taskRequest.setParameters(createPictureOutPaintingTaskRequest.getParameters());
+        // 创建任务
+        return aliYunAiApi.createOutPaintingTask(taskRequest);
     }
 
     /**
