@@ -1,11 +1,3 @@
-spring:
-  # 开发环境数据库
-  datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/picturego
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-
 # springdoc-openapi项目接口文档配置
 springdoc:
   swagger-ui:
@@ -27,16 +19,3 @@ knife4j:
   enable: true
   setting:
     language: zh-CN
-
-# 对象存储配置
-cos:
-  client:
-    host: ${COS_HOST}
-    secretId: ${COS_SECRET_ID}
-    secretKey: ${COS_SECRET_KEY}
-    region: ${COS_REGION}
-    bucket: ${COS_BUCKET}
-
-# 阿里云百炼API Key
-aliYunAI:
-  apiKey: ${ALIYUN_API_KEY}
