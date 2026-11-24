@@ -1,5 +1,7 @@
 package com.ylh.picturego.api.aliyunai.model;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -10,6 +12,7 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class CreateOutPaintingTaskResponse {
 
     private Output output;
@@ -18,15 +21,18 @@ public class CreateOutPaintingTaskResponse {
      * 任务输出信息
      */
     @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Output {
         /**
          * 任务ID
          */
+        @JsonAlias("task_id")
         private String taskId;
 
         /**
          * 任务状态
          */
+        @JsonAlias("task_status")
         private String taskStatus;
     }
 
@@ -43,5 +49,6 @@ public class CreateOutPaintingTaskResponse {
     /**
      * 请求ID
      */
+    @JsonAlias("request_id")
     private String requestId;
 }

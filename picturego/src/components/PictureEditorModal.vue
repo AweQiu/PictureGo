@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
+  ExpandOutlined,
   RedoOutlined,
   ReloadOutlined,
   UndoOutlined,
@@ -10,6 +11,7 @@ import {
 } from '@ant-design/icons-vue'
 import { VueCropper } from 'vue-cropper'
 import 'vue-cropper/dist/index.css'
+import PictureOutPaintingModal from './PictureOutPaintingModal.vue'
 
 interface CropperInstance {
   changeScale(step: number): void
@@ -21,6 +23,7 @@ interface CropperInstance {
 
 const props = defineProps<{
   open: boolean
+  pictureId: number | string
   imageUrl: string
   imageName?: string
   saving?: boolean
@@ -29,7 +32,15 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   save: [file: File]
+  'out-painting-applied': []
 }>()
+
+const outPaintingVisible = ref(false)
+
+function handleOutPaintingApplied() {
+  outPaintingVisible.value = false
+  emit('out-painting-applied')
+}
 
 const cropperRef = ref<CropperInstance | null>(null)
 const editorImageUrl = ref('')
@@ -204,9 +215,21 @@ onBeforeUnmount(releaseImage)
           <template #icon><ReloadOutlined /></template>
           重置
         </a-button>
+        <a-button :disabled="controlsDisabled" @click="outPaintingVisible = true">
+          <template #icon><ExpandOutlined /></template>
+          AI扩图
+        </a-button>
       </a-space>
     </div>
   </a-modal>
+
+  <PictureOutPaintingModal
+    v-model:open="outPaintingVisible"
+    :picture-id="pictureId"
+    :image-url="imageUrl"
+    :image-name="imageName"
+    @applied="handleOutPaintingApplied"
+  />
 </template>
 
 <style scoped>

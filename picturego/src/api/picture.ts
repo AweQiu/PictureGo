@@ -68,6 +68,20 @@ export function reviewPicture(data: PictureReviewRequest) {
   return request.post<unknown, boolean>('/picture/review', data)
 }
 
+export function createPictureOutPaintingTask(data: CreatePictureOutPaintingTaskRequest) {
+  return request.post<unknown, CreatePictureOutPaintingTaskResponse>(
+    '/picture/out_painting/create_task',
+    data,
+  )
+}
+
+export function getPictureOutPaintingTask(taskId: string) {
+  return request.get<unknown, GetPictureOutPaintingTaskResponse>(
+    '/picture/out_painting/get_task',
+    { params: { taskId } },
+  )
+}
+
 export function searchPictureByPicture(data: SearchPictureByPictureRequest) {
   return request.post<unknown, ImageSearchResult[]>('/picture/search/picture', data)
 }

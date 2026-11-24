@@ -67,6 +67,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
      */
     private static final String LIST_PICTURE_VO_CACHE_PREFIX = "picturego:listPictureVOByPage";
 
+    /**
+     * AI 扩图默认提示词（万相通用图像编辑模型要求必填）
+     */
+    private static final String DEFAULT_OUT_PAINTING_PROMPT = "扩展画面，保持原有风格、光影和内容自然衔接";
+
     @Resource
     private UserService userService;
 
@@ -786,14 +791,58 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         ThrowUtils.throwException(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         // 权限校验
         checkPictureAuth(picture, loginUser);
-        // 构造扩图任务请求
+        // 图片地址校验
+        String imageUrl = normalizeImageUrl(picture.getUrl());
+        ThrowUtils.throwException(StrUtil.isBlank(imageUrl), ErrorCode.OPERATION_ERROR, "图片地址为空，无法扩图");
+        // 构造扩图任务请求（万相通用图像编辑：function=expand 表示扩图）
         CreateOutPaintingTaskRequest taskRequest = new CreateOutPaintingTaskRequest();
         CreateOutPaintingTaskRequest.Input input = new CreateOutPaintingTaskRequest.Input();
-        input.setImageUrl(picture.getUrl());
+        input.setPrompt(DEFAULT_OUT_PAINTING_PROMPT);
+        input.setBaseImageUrl(imageUrl);
         taskRequest.setInput(input);
-        taskRequest.setParameters(createPictureOutPaintingTaskRequest.getParameters());
+        taskRequest.setParameters(buildOutPaintingParameters(createPictureOutPaintingTaskRequest.getParameters()));
         // 创建任务
         return aliYunAiApi.createOutPaintingTask(taskRequest);
+    }
+
+    /**
+     * 构造扩图参数：前端横纵缩放倍数映射为四方向扩展比例（万相 expand 取值范围[1.0, 2.0]）
+     * @param parameters 前端扩图参数
+     * @return 万相扩图参数
+     */
+    private CreateOutPaintingTaskRequest.Parameters buildOutPaintingParameters(PictureOutPaintingParameters parameters) {
+        float xScale = normalizeScale(parameters == null ? null : parameters.getXScale());
+        float yScale = normalizeScale(parameters == null ? null : parameters.getYScale());
+        CreateOutPaintingTaskRequest.Parameters apiParameters = new CreateOutPaintingTaskRequest.Parameters();
+        apiParameters.setLeftScale(xScale);
+        apiParameters.setRightScale(xScale);
+        apiParameters.setTopScale(yScale);
+        apiParameters.setBottomScale(yScale);
+        return apiParameters;
+    }
+
+    /**
+     * 缩放倍数归一化：为空默认 1.5，并限制在[1.0, 2.0]
+     * @param scale 前端传入倍数
+     * @return 合法倍数
+     */
+    private float normalizeScale(Float scale) {
+        if (scale == null || !Float.isFinite(scale)) {
+            return 1.5f;
+        }
+        return Math.min(Math.max(scale, 1.0f), 2.0f);
+    }
+
+    /**
+     * 规范化图片地址：去除首尾空白，折叠域名后的重复斜杠（如 https://host//xxx.webp）
+     * @param url 图片地址
+     * @return 规范化后的地址
+     */
+    private String normalizeImageUrl(String url) {
+        if (StrUtil.isBlank(url)) {
+            return url;
+        }
+        return url.trim().replaceAll("(?<=[^:])/{2,}", "/");
     }
 
     /**

@@ -227,6 +227,36 @@ interface ImageSearchResult {
   fromUrl?: string
 }
 
+interface PictureOutPaintingParameters {
+  xScale?: number
+  yScale?: number
+}
+
+interface CreatePictureOutPaintingTaskRequest {
+  pictureId: number | string
+  parameters?: PictureOutPaintingParameters
+}
+
+interface PictureOutPaintingTaskOutput {
+  taskId?: string
+  taskStatus?: string
+  outputImageUrl?: string
+  code?: string
+  message?: string
+}
+
+interface CreatePictureOutPaintingTaskResponse {
+  output?: PictureOutPaintingTaskOutput
+  code?: string
+  message?: string
+  requestId?: string
+}
+
+interface GetPictureOutPaintingTaskResponse {
+  output?: PictureOutPaintingTaskOutput
+  requestId?: string
+}
+
 interface PictureReviewRequest {
   id?: number | string
   reviewStatus?: number

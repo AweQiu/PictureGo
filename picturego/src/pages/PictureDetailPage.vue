@@ -138,6 +138,11 @@ async function handleEditorSave(file: File) {
   }
 }
 
+async function handleOutPaintingApplied() {
+  imageEditorVisible.value = false
+  await fetchDetail()
+}
+
 // ---------- 编辑信息 ----------
 const editVisible = ref(false)
 const editLoading = ref(false)
@@ -468,10 +473,12 @@ onMounted(() => {
   <PictureEditorModal
     v-if="picture"
     v-model:open="imageEditorVisible"
+    :picture-id="picture.id"
     :image-url="picture.url"
     :image-name="picture.name"
     :saving="imageEditorSaving"
     @save="handleEditorSave"
+    @out-painting-applied="handleOutPaintingApplied"
   />
 
   <a-modal

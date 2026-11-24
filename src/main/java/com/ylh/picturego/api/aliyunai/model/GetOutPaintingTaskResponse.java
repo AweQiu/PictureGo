@@ -1,8 +1,12 @@
 package com.ylh.picturego.api.aliyunai.model;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.util.List;
 
 /**
  * 获取扩图任务结果响应
@@ -10,10 +14,12 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class GetOutPaintingTaskResponse {
     /**
      * 请求ID
      */
+    @JsonAlias("request_id")
     private String requestId;
 
     /**
@@ -22,72 +28,70 @@ public class GetOutPaintingTaskResponse {
     private Output output;
 
     @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Output {
-        /**
-         * 任务ID
-         */
+        @JsonAlias("task_id")
         private String taskId;
 
-        /**
-         * 任务状态
-         */
+        @JsonAlias("task_status")
         private String taskStatus;
 
-        /**
-         * 提交时间
-         */
+        @JsonAlias("submit_time")
         private String submitTime;
 
-        /**
-         * 调度时间
-         */
+        @JsonAlias("scheduled_time")
         private String scheduledTime;
 
-        /**
-         * 结束时间
-         */
+        @JsonAlias("end_time")
         private String endTime;
 
-        /**
-         * 输出图片URL
-         */
+        @JsonAlias("output_image_url")
         private String outputImageUrl;
 
         /**
-         * 错误码
+         * 任务结果列表（万相图像编辑的结果在 results[].url 中）
          */
+        private List<Result> results;
+
         private String code;
 
-        /**
-         * 错误信息
-         */
         private String message;
 
-        /**
-         * 任务指标信息
-         */
+        @JsonAlias("task_metrics")
         private TaskMetrics taskMetrics;
+    }
+
+    /**
+     * 单个任务结果
+     */
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Result {
+
+        /**
+         * 生成的图像URL
+         */
+        private String url;
+
+        private String code;
+
+        private String message;
     }
 
     /**
      * 表示任务的统计信息
      */
     @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class TaskMetrics {
 
-        /**
-         * 总任务数
-         */
+        @JsonAlias("TOTAL")
         private Integer total;
 
-        /**
-         * 成功任务数
-         */
+        @JsonAlias("SUCCEEDED")
         private Integer succeeded;
 
-        /**
-         * 失败任务数
-         */
+        @JsonAlias("FAILED")
         private Integer failed;
     }
 }

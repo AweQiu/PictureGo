@@ -1,6 +1,6 @@
 package com.ylh.picturego.api.aliyunai.model;
 
-import cn.hutool.core.annotation.Alias;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
@@ -10,12 +10,13 @@ import java.io.Serializable;
  * 创建扩图任务请求
  */
 @Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateOutPaintingTaskRequest implements Serializable {
 
     /**
-     * 模型名称
+     * 模型名称（万相-通用图像编辑，支持扩图）
      */
-    private String model = "wanx-x-painting";
+    private String model = "wanx2.1-imageedit";
 
     /**
      * 输入图像信息
@@ -28,84 +29,61 @@ public class CreateOutPaintingTaskRequest implements Serializable {
     private Parameters parameters;
 
     @Data
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class Input {
         /**
-         * 图像URL（必选）
+         * 图像编辑功能（必选），expand 表示扩图
          */
-        @Alias("image_url")
-        private String imageUrl;
+        private String function = "expand";
+
+        /**
+         * 提示词（必选），描述扩图后期望的画面内容
+         */
+        private String prompt;
+
+        /**
+         * 输入图像URL或 Base64 数据（必选）
+         */
+        @JsonProperty("base_image_url")
+        private String baseImageUrl;
     }
 
     @Data
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class Parameters {
         /**
-         * 逆时针旋转角度（可选，默认0）
+         * 向上扩展比例（可选，默认1.0，范围[1.0, 2.0]）
          */
-        private Integer angle;
+        @JsonProperty("top_scale")
+        private Float topScale;
 
         /**
-         * 输出图像的宽高比（可选，默认空）
+         * 向下扩展比例（可选，默认1.0，范围[1.0, 2.0]）
          */
-        @Alias("output_ratio")
-        private String outputRatio;
+        @JsonProperty("bottom_scale")
+        private Float bottomScale;
 
         /**
-         * x轴缩放比例（可选，默认1.0，范围[1.0, 3.0]）
+         * 向左扩展比例（可选，默认1.0，范围[1.0, 2.0]）
          */
-        @Alias("x_scale")
-        @JsonProperty("xScale")
-        private Float xScale;
+        @JsonProperty("left_scale")
+        private Float leftScale;
 
         /**
-         * y轴缩放比例（可选，默认1.0，范围[1.0, 3.0]）
+         * 向右扩展比例（可选，默认1.0，范围[1.0, 2.0]）
          */
-        @Alias("y_scale")
-        @JsonProperty("yScale")
-        private Float yScale;
+        @JsonProperty("right_scale")
+        private Float rightScale;
 
         /**
-         * 上偏移量（可选，默认0）
+         * 生成图片数量（可选，范围1~4，默认1）
          */
-        @Alias("top_offset")
-        private Integer topOffset;
-
-        /**
-         * 下偏移量（可选，默认0）
-         */
-        @Alias("bottom_offset")
-        private Integer bottomOffset;
-        /**
-         * 左偏移量（可选，默认0）
-         */
-        @Alias("left_offset")
-        private Integer leftOffset;
-
-        /**
-         * 右偏移量（可选，默认0）
-         */
-        @Alias("right_offset")
-        private Integer rightOffset;
-
-        /**
-         * 是否返回最佳质量的图像（可选，默认false）
-         * 高质量生成需要更多的时间和token
-         */
-        @Alias("best_quality")
-        private Boolean bestQuality;
-
-        /**
-         * 是否限制图像大小（可选，默认true）
-         * 单边长度 <= 10000，输出图像大小限制在5MB以下
-         * 单边长度 > 10000，输出图像大小限制在10MB以下
-         */
-        @Alias("limit_image_size")
-        private Boolean limitImageSize;
+        private Integer n = 1;
 
         /**
          * 是否添加水印（可选，默认false）
          */
-        @Alias("add_watermark")
-        private Boolean addWatermark = false;
+        private Boolean watermark;
     }
     private static final long serialVersionUID = 1L;
 }

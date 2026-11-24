@@ -1,6 +1,5 @@
 package com.ylh.picturego.model.dto.picture;
 
-import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskRequest;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -19,7 +18,7 @@ public class CreatePictureOutPaintingTaskRequest implements Serializable {
     /**
      * 扩图参数
      */
-    private CreateOutPaintingTaskRequest.Parameters parameters;
+    private PictureOutPaintingParameters parameters;
 
     private static final long serialVersionUID = 1L;
 }
