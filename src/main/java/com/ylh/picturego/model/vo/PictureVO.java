@@ -3,6 +3,7 @@ package com.ylh.picturego.model.vo;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.json.JSONUtil;
 import com.ylh.picturego.model.entity.Picture;
+import com.ylh.picturego.utils.TagUtils;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -126,8 +127,8 @@ public class PictureVO {
         }
         Picture picture = new Picture();
         BeanUtil.copyProperties(pictureVO, picture);
-        // 处理标签列表
-        picture.setTags(JSONUtil.toJsonStr(pictureVO.getTags()));
+        // 处理标签列表（null 时不序列化，避免 JSONUtil.toJsonStr(null) 产生字符串 "null"）
+        picture.setTags(pictureVO.getTags() == null ? null : JSONUtil.toJsonStr(pictureVO.getTags()));
         return picture;
     }
 
@@ -143,8 +144,8 @@ public class PictureVO {
         }
         PictureVO pictureVO = new PictureVO();
         BeanUtil.copyProperties(picture, pictureVO);
-        // 处理标签列表
-        pictureVO.setTags(JSONUtil.toList(picture.getTags(), String.class));
+        // 处理标签列表（安全解析，兼容历史脏数据）
+        pictureVO.setTags(TagUtils.parseTags(picture.getTags()));
         return pictureVO;
     }
 }

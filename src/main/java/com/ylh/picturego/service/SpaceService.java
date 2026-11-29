@@ -64,4 +64,12 @@ public interface SpaceService extends IService<Space> {
      * @param space 空间
      */
     void fillSpaceByLevel(Space space);
+
+    /**
+     * 校验空间权限
+     *
+     * @param loginUser 当前登录用户
+     * @param space 空间
+     */
+    void checkSpaceAuth(User loginUser, Space space);
 }

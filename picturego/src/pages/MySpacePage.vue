@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import {
-  CloudUploadOutlined,
+  BarChartOutlined,
   DeleteOutlined,
   DownOutlined,
   EditOutlined,
@@ -11,13 +11,13 @@ import {
 } from '@ant-design/icons-vue'
 import {
   deletePicture,
-  editPicture,
   editPictureByBatch,
   listPictureTagCategory,
   listPictureVOByPage,
-  uploadPicture,
-  uploadPictureByUrl,
 } from '../api/picture'
+import PictureEditModal from '../components/PictureEditModal.vue'
+import SpaceAnalyzePanel from '../components/SpaceAnalyzePanel.vue'
+import SpaceEditModal from '../components/SpaceEditModal.vue'
 import { getSpaceVOById, listSpaceLevel, listSpaceVOByPage } from '../api/space'
 import { useUserStore } from '../store/user'
 import { formatFileSize } from '../utils/format'
@@ -28,6 +28,8 @@ const userStore = useUserStore()
 // ---------- 空间信息 ----------
 const space = ref<SpaceVO | null>(null)
 const spaceLoading = ref(false)
+const analyzeVisible = ref(false)
+const spaceEditVisible = ref(false)
 const levelList = ref<SpaceLevel[]>([])
 
 const levelText = computed(() => {
@@ -153,19 +155,11 @@ function openPictureSearch(picture: PictureVO) {
   router.push({ name: 'pictureSearch', params: { id: picture.id } })
 }
 
-// ---------- 编辑图片 ----------
+// ---------- 编辑信息及重新上传 ----------
 const categoryOptions = ref<string[]>([])
 const tagOptions = ref<string[]>([])
 const editVisible = ref(false)
-const editLoading = ref(false)
-const editingId = ref<string | null>(null)
 const editingPicture = ref<PictureVO | null>(null)
-const editForm = reactive({
-  name: '',
-  introduction: '',
-  category: undefined as string | undefined,
-  tags: [] as string[],
-})
 
 async function fetchTagCategory() {
   try {
@@ -178,43 +172,18 @@ async function fetchTagCategory() {
 }
 
 function openEdit(picture: PictureVO) {
-  editingId.value = picture.id
   editingPicture.value = picture
-  Object.assign(editForm, {
-    name: picture.name ?? '',
-    introduction: picture.introduction ?? '',
-    category: picture.category || undefined,
-    tags: [...(picture.tags ?? [])],
-  })
   editVisible.value = true
 }
 
-async function handleEditSubmit() {
-  if (!editingId.value) return
-  editLoading.value = true
-  try {
-    // 先执行暂存的重新上传（请求附带图片 id，后端会沿用原图所在空间）
-    if (stagedFile.value) {
-      await uploadPicture(stagedFile.value, { id: editingId.value })
-    } else if (stagedUrl.value) {
-      await uploadPictureByUrl({ id: editingId.value, url: stagedUrl.value })
-    }
-    // 再保存图片信息，表单中的名称等字段覆盖重传时后端解析出的默认值
-    await editPicture({
-      id: editingId.value,
-      name: editForm.name.trim() || undefined,
-      introduction: editForm.introduction.trim(),
-      category: editForm.category?.trim(),
-      tags: editForm.tags.map((tag) => tag.trim()).filter(Boolean),
-    })
-    message.success('图片信息已更新')
-    editVisible.value = false
-    fetchPictures()
-    fetchMySpace()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '保存失败')
-  } finally {
-    editLoading.value = false
+function handleEditSaved() {
+  fetchPictures()
+  fetchMySpace()
+}
+
+function handleSpaceSaved(spaceName: string) {
+  if (space.value) {
+    space.value = { ...space.value, spaceName }
   }
 }
 
@@ -284,101 +253,6 @@ async function handleBatchEditSubmit() {
   }
 }
 
-// ---------- 重新上传（先暂存新图片，点击保存时才真正上传） ----------
-const reuploadTab = ref<'file' | 'url'>('file')
-const stagedFile = ref<File | null>(null)
-const stagedFileUrl = ref('')
-const stagedUrl = ref('')
-const urlInput = ref('')
-const urlChecking = ref(false)
-let urlCheckToken = 0
-let urlCheckTimer: ReturnType<typeof setTimeout> | null = null
-
-const stagedPreviewUrl = computed(() => stagedFileUrl.value || stagedUrl.value)
-const hasStaged = computed(() => !!stagedPreviewUrl.value)
-
-function clearStaged() {
-  if (stagedFileUrl.value) {
-    URL.revokeObjectURL(stagedFileUrl.value)
-  }
-  stagedFile.value = null
-  stagedFileUrl.value = ''
-  stagedUrl.value = ''
-  urlInput.value = ''
-  urlChecking.value = false
-  urlCheckToken += 1
-  if (urlCheckTimer) {
-    clearTimeout(urlCheckTimer)
-    urlCheckTimer = null
-  }
-}
-
-function handleStageFile(file: File) {
-  if (!file.type.startsWith('image/')) {
-    message.error('只能上传图片文件')
-    return false
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    message.error('图片大小不能超过 5MB')
-    return false
-  }
-  clearStaged()
-  stagedFile.value = file
-  stagedFileUrl.value = URL.createObjectURL(file)
-  message.success('已选择新图片，点击保存后生效')
-  return false
-}
-
-function handleStageUrl() {
-  const url = urlInput.value.trim()
-  if (!url) {
-    message.warning('请输入图片链接')
-    return
-  }
-  if (!/^https?:\/\//i.test(url)) {
-    message.warning('请输入 http:// 或 https:// 开头的图片链接')
-    return
-  }
-  const token = ++urlCheckToken
-  if (urlCheckTimer) {
-    clearTimeout(urlCheckTimer)
-    urlCheckTimer = null
-  }
-  urlChecking.value = true
-  const image = new Image()
-  image.referrerPolicy = 'no-referrer'
-  image.onload = () => {
-    if (token !== urlCheckToken) return
-    if (urlCheckTimer) {
-      clearTimeout(urlCheckTimer)
-      urlCheckTimer = null
-    }
-    urlChecking.value = false
-    const keepInput = url
-    clearStaged()
-    urlInput.value = keepInput
-    stagedUrl.value = keepInput
-    message.success('图片链接已就绪，点击保存后生效')
-  }
-  image.onerror = () => {
-    if (token !== urlCheckToken) return
-    urlChecking.value = false
-    message.error('图片加载失败，请检查链接是否有效或图片是否允许外链访问')
-  }
-  urlCheckTimer = setTimeout(() => {
-    if (token !== urlCheckToken) return
-    urlChecking.value = false
-    message.error('图片加载超时，请检查链接后重试')
-  }, 15000)
-  image.src = url
-}
-
-watch(editVisible, (visible) => {
-  if (!visible) clearStaged()
-})
-
-onBeforeUnmount(clearStaged)
-
 // ---------- 删除图片 ----------
 function confirmDelete(picture: PictureVO) {
   Modal.confirm({
@@ -418,9 +292,16 @@ onMounted(async () => {
           <span class="space-name">{{ space.spaceName || '我的空间' }}</span>
           <a-tag v-if="levelText" color="blue">{{ levelText }}</a-tag>
         </div>
-        <a-button type="primary" @click="router.push({ name: 'pictureUpload' })">
-          上传图片
-        </a-button>
+        <a-space>
+          <a-button @click="analyzeVisible = true">
+            <template #icon><BarChartOutlined /></template>
+            详情
+          </a-button>
+          <a-button type="primary" @click="spaceEditVisible = true">
+            <template #icon><EditOutlined /></template>
+            编辑空间
+          </a-button>
+        </a-space>
       </div>
       <div class="space-usage">
         <div class="usage-item">
@@ -647,91 +528,29 @@ onMounted(async () => {
     </a-form>
   </a-modal>
 
-  <a-modal
+  <PictureEditModal
     v-model:open="editVisible"
-    title="编辑图片"
-    ok-text="保存"
-    cancel-text="取消"
-    width="880px"
-    :confirm-loading="editLoading"
+    :picture="editingPicture"
+    :name-required="false"
+    :introduction-maxlength="800"
+    @saved="handleEditSaved"
+  />
+
+  <SpaceEditModal v-model:open="spaceEditVisible" :space="space" @saved="handleSpaceSaved" />
+
+  <a-modal
+    v-model:open="analyzeVisible"
+    title="空间分析详情"
+    :footer="null"
+    width="1100px"
     centered
-    @ok="handleEditSubmit"
+    destroy-on-close
   >
-    <div class="edit-body">
-      <div v-if="editingPicture" class="edit-preview">
-        <a-image
-          :src="stagedPreviewUrl || editingPicture.thumbnailUrl || editingPicture.url"
-          :preview="{ src: stagedPreviewUrl || editingPicture.url }"
-          :alt="editingPicture.name"
-          class="edit-image"
-        />
-        <p v-if="hasStaged" class="preview-hint staged-hint">
-          新图片将在保存后替换当前图片
-          <a-button type="link" size="small" class="staged-undo" @click="clearStaged">撤销</a-button>
-        </p>
-        <p v-else class="preview-hint">点击图片查看大图</p>
-        <a-tabs v-model:activeKey="reuploadTab" size="small" class="reupload-tabs">
-          <a-tab-pane key="file" tab="文件重传">
-            <a-upload-dragger
-              accept="image/*"
-              :show-upload-list="false"
-              :before-upload="handleStageFile"
-              :disabled="editLoading"
-              class="reupload-dragger"
-            >
-              <p class="reupload-icon"><CloudUploadOutlined /></p>
-              <p class="reupload-text">点击或拖拽选择新图片</p>
-              <p class="reupload-hint">不超过 5MB，保存后替换当前图片</p>
-            </a-upload-dragger>
-          </a-tab-pane>
-          <a-tab-pane key="url" tab="URL 重传">
-            <div class="reupload-url">
-              <a-input
-                v-model:value="urlInput"
-                placeholder="输入 http:// 或 https:// 开头的图片链接"
-                allow-clear
-                @press-enter="handleStageUrl"
-              />
-              <a-button :loading="urlChecking" :disabled="editLoading" @click="handleStageUrl">
-                加载
-              </a-button>
-            </div>
-            <p class="reupload-hint url-hint">链接加载成功后，保存时替换当前图片</p>
-          </a-tab-pane>
-        </a-tabs>
-      </div>
-      <a-form layout="vertical" class="edit-form-area">
-      <a-form-item label="图片名称">
-        <a-input v-model:value="editForm.name" placeholder="选填，留空则保持默认名称" allow-clear />
-      </a-form-item>
-      <a-form-item label="图片分类">
-        <a-auto-complete
-          v-model:value="editForm.category"
-          placeholder="选填，可选择或输入分类"
-          :options="categoryOptions.map((item) => ({ value: item }))"
-          allow-clear
-        />
-      </a-form-item>
-      <a-form-item label="图片简介">
-        <a-textarea
-          v-model:value="editForm.introduction"
-          placeholder="选填，最多 800 字"
-          :rows="3"
-          :maxlength="800"
-          show-count
-        />
-      </a-form-item>
-      <a-form-item label="图片标签">
-        <a-select
-          v-model:value="editForm.tags"
-          mode="tags"
-          placeholder="选填，可选择或输入标签"
-          :options="tagOptions.map((item) => ({ value: item, label: item }))"
-          allow-clear
-        />
-      </a-form-item>
-      </a-form>
-    </div>
+    <SpaceAnalyzePanel
+      v-if="space"
+      :space-id="space.id"
+      :active="analyzeVisible"
+    />
   </a-modal>
 </template>
 
@@ -1043,107 +862,9 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
-.edit-body {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-}
-
-.edit-preview {
-  flex: 0 0 320px;
-  min-width: 0;
-}
-
-.edit-image {
-  width: 100%;
-  max-height: 320px;
-  object-fit: contain;
-  background: #f2f4f7;
-  border-radius: 8px;
-}
-
-.edit-image :deep(img) {
-  max-height: 320px;
-  object-fit: contain;
-}
-
-.preview-hint {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: #bfbfbf;
-  text-align: center;
-}
-
-.staged-hint {
-  color: #fa8c16;
-}
-
-.staged-undo {
-  padding: 0;
-  height: auto;
-  font-size: 12px;
-}
-
-.reupload-tabs {
-  margin-top: 10px;
-}
-
-.reupload-tabs :deep(.ant-tabs-nav) {
-  margin-bottom: 8px;
-}
-
-.reupload-dragger {
-  display: block;
-}
-
-.reupload-dragger :deep(.ant-upload-drag) {
-  padding: 10px 0;
-}
-
-.reupload-icon {
-  margin: 0;
-  font-size: 22px;
-  color: #1677ff;
-}
-
-.reupload-text {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #5e6d82;
-}
-
-.reupload-hint {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: #bfbfbf;
-}
-
-.reupload-url {
-  display: flex;
-  gap: 8px;
-}
-
-.url-hint {
-  margin-top: 6px;
-}
-
-.edit-form-area {
-  flex: 1;
-  min-width: 0;
-}
-
 @media (max-width: 768px) {
   .query-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .edit-body {
-    flex-direction: column;
-  }
-
-  .edit-preview {
-    flex: none;
-    width: 100%;
   }
 }
 

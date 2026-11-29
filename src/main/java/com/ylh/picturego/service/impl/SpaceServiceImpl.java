@@ -64,7 +64,10 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         }
         // 更新时校验
         else {
-            ThrowUtils.throwException(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
+            if (spaceName != null) {
+                ThrowUtils.throwException(StrUtil.isBlank(spaceName), ErrorCode.PARAMS_ERROR, "空间名称不能为空");
+                ThrowUtils.throwException(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
+            }
             ThrowUtils.throwException(spaceLevel != null && spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
         }
     }
@@ -190,6 +193,15 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         if (space.getMaxCount() == null) {
             space.setMaxCount(spaceLevelEnum.getMaxCount());
         }
+    }
+
+    @Override
+    public void checkSpaceAuth(User loginUser, Space space) {
+        ThrowUtils.throwException(
+                !loginUser.getId().equals(space.getUserId()) &&
+                !userService.isAdmin(loginUser),
+                ErrorCode.NO_AUTH_ERROR, "无空间权限"
+        );
     }
 }
 

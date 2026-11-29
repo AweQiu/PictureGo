@@ -5,7 +5,6 @@ import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   AuditOutlined,
-  CloudUploadOutlined,
   DeleteOutlined,
   EditOutlined,
   FileSearchOutlined,
@@ -18,10 +17,9 @@ import {
   listPictureByPage,
   listPictureTagCategory,
   reviewPicture,
-  updatePicture,
-  uploadPicture,
 } from '../api/picture'
 import { getUserVOById } from '../api/user'
+import PictureEditModal from '../components/PictureEditModal.vue'
 import {
   PIC_REVIEW_STATUS,
   PIC_REVIEW_STATUS_COLOR,
@@ -161,88 +159,16 @@ const columns = [
   { title: '审核结果', key: 'review', width: 220 },
   { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
   { title: '编辑时间', dataIndex: 'updateTime', key: 'updateTime', width: 170 },
-  { title: '操作', key: 'action', width: 390, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 300, fixed: 'right' as const },
 ]
 
-// ---------- 编辑 ----------
+// ---------- 编辑信息及重新上传 ----------
 const editVisible = ref(false)
-const editLoading = ref(false)
-const editingId = ref<string | null>(null)
-const editForm = reactive({
-  name: '',
-  introduction: '',
-  category: undefined as string | undefined,
-  tags: [] as string[],
-})
+const editingPicture = ref<Picture | null>(null)
 
 function openEdit(record: Picture) {
-  editingId.value = record.id
-  Object.assign(editForm, {
-    name: record.name,
-    introduction: record.introduction,
-    category: record.category || undefined,
-    tags: parseTags(record.tags),
-  })
+  editingPicture.value = record
   editVisible.value = true
-}
-
-async function handleEditSubmit() {
-  if (!editForm.name.trim()) {
-    message.warning('图片名称不能为空')
-    return
-  }
-  editLoading.value = true
-  try {
-    await updatePicture({
-      id: editingId.value!,
-      name: editForm.name.trim(),
-      introduction: editForm.introduction.trim() || undefined,
-      category: editForm.category || undefined,
-      tags: editForm.tags,
-    })
-    message.success('图片信息已更新')
-    editVisible.value = false
-    fetchData()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '保存失败')
-  } finally {
-    editLoading.value = false
-  }
-}
-
-// ---------- 重新上传（替换图片文件） ----------
-const reuploadVisible = ref(false)
-const reuploading = ref(false)
-const reuploadTarget = ref<Picture | null>(null)
-
-function openReupload(record: Picture) {
-  reuploadTarget.value = record
-  reuploadVisible.value = true
-}
-
-async function handleReupload(file: File) {
-  const target = reuploadTarget.value
-  if (!target) return false
-  if (!file.type.startsWith('image/')) {
-    message.error('只能上传图片文件')
-    return false
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    message.error('图片大小不能超过 5MB')
-    return false
-  }
-  reuploading.value = true
-  try {
-    await uploadPicture(file, { id: target.id })
-    message.success('图片已重新上传')
-    reuploadVisible.value = false
-    fetchData()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '重新上传失败')
-  } finally {
-    reuploading.value = false
-  }
-  return false
 }
 
 // ---------- 审核 ----------
@@ -462,10 +388,6 @@ async function handleDelete(record: Picture) {
               <template #icon><AuditOutlined /></template>
               审核
             </a-button>
-            <a-button type="link" size="small" @click="openReupload(record)">
-              <template #icon><CloudUploadOutlined /></template>
-              重新上传
-            </a-button>
             <a-button type="link" size="small" @click="openEdit(record)">
               <template #icon><EditOutlined /></template>
               编辑
@@ -487,48 +409,12 @@ async function handleDelete(record: Picture) {
     </a-table>
   </div>
 
-  <a-modal
+  <PictureEditModal
     v-model:open="editVisible"
-    title="编辑图片"
-    ok-text="保存"
-    cancel-text="取消"
-    :confirm-loading="editLoading"
-    centered
-    @ok="handleEditSubmit"
-  >
-    <a-form layout="vertical">
-      <a-form-item label="名称" required>
-        <a-input v-model:value="editForm.name" placeholder="请输入图片名称" />
-      </a-form-item>
-      <a-form-item label="简介">
-        <a-textarea
-          v-model:value="editForm.introduction"
-          placeholder="请输入图片简介"
-          :rows="3"
-          :maxlength="200"
-          show-count
-        />
-      </a-form-item>
-      <a-form-item label="分类">
-        <a-select
-          v-model:value="editForm.category"
-          placeholder="选择或输入分类"
-          allow-clear
-          show-search
-          :options="categoryOptions.map((item) => ({ value: item, label: item }))"
-        />
-      </a-form-item>
-      <a-form-item label="标签">
-        <a-select
-          v-model:value="editForm.tags"
-          placeholder="选择或输入标签"
-          mode="tags"
-          allow-clear
-          :options="tagOptions.map((item) => ({ value: item, label: item }))"
-        />
-      </a-form-item>
-    </a-form>
-  </a-modal>
+    :picture="editingPicture"
+    admin
+    @saved="fetchData"
+  />
 
   <a-modal
     v-model:open="reviewVisible"
@@ -558,25 +444,6 @@ async function handleDelete(record: Picture) {
     </a-form>
   </a-modal>
 
-  <a-modal
-    v-model:open="reuploadVisible"
-    :title="`重新上传「${reuploadTarget?.name ?? ''}」`"
-    :footer="null"
-    centered
-  >
-    <a-upload-dragger
-      accept="image/*"
-      :show-upload-list="false"
-      :before-upload="handleReupload"
-      :disabled="reuploading"
-    >
-      <a-spin :spinning="reuploading" tip="上传中...">
-        <p class="reupload-icon"><CloudUploadOutlined /></p>
-        <p class="reupload-text">点击或拖拽图片替换当前文件</p>
-        <p class="reupload-hint">支持 jpg / png / webp 等图片格式，大小不超过 5MB</p>
-      </a-spin>
-    </a-upload-dragger>
-  </a-modal>
 </template>
 
 <style scoped>
@@ -637,21 +504,4 @@ async function handleDelete(record: Picture) {
   color: #cf1322;
 }
 
-.reupload-icon {
-  margin-bottom: 8px;
-  font-size: 38px;
-  color: #1677ff;
-}
-
-.reupload-text {
-  margin: 0;
-  font-size: 14px;
-  color: #1f2d3d;
-}
-
-.reupload-hint {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: #8c8c8c;
-}
 </style>

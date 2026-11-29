@@ -75,11 +75,7 @@ public class SpaceController {
         Space oldSpace = spaceService.getById(id);
         ThrowUtils.throwException(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
         // 仅本人和管理员可以删除
-        ThrowUtils.throwException(
-                !loginUser.getId().equals(oldSpace.getUserId()) &&
-                !userService.isAdmin(loginUser),
-                ErrorCode.NO_AUTH_ERROR, "无权限删除"
-        );
+        spaceService.checkSpaceAuth(loginUser, oldSpace);
         // 删除空间
         ThrowUtils.throwException(!spaceService.removeById(id), ErrorCode.OPERATION_ERROR, "删除失败");
         return ResultUtils.success(true);
@@ -131,8 +127,10 @@ public class SpaceController {
         // DTO类转实体类
         Space space = new Space();
         BeanUtil.copyProperties(spaceEditRequest, space);
-        // 填充数据
-        spaceService.fillSpaceByLevel(space);
+        // 填充数据（仅填写了空间级别时才需要按级别填充容量/数量，避免仅修改空间名称时报“空间级别不存在”）
+        if (space.getSpaceLevel() != null) {
+            spaceService.fillSpaceByLevel(space);
+        }
         // 校验空间
         spaceService.validSpace(space, false);
         User loginUser = userService.getLoginUser(request);
@@ -141,11 +139,7 @@ public class SpaceController {
         Space oldSpace = spaceService.getById(id);
         ThrowUtils.throwException(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         // 权限校验，非本人则权限不得低于管理员
-        ThrowUtils.throwException(
-                !oldSpace.getUserId().equals(loginUser.getId()) &&
-                !userService.isAdmin(loginUser),
-                ErrorCode.NO_AUTH_ERROR, "无权限编辑"
-        );
+        spaceService.checkSpaceAuth(loginUser, oldSpace);
         // 操作数据库
         boolean result = spaceService.updateById(space);
         ThrowUtils.throwException(!result, ErrorCode.OPERATION_ERROR, "空间编辑失败");

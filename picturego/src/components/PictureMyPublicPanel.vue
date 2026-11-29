@@ -3,7 +3,6 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
-  CloudUploadOutlined,
   DeleteOutlined,
   EditOutlined,
   FileSearchOutlined,
@@ -14,11 +13,10 @@ import {
 import type { TablePaginationConfig } from 'ant-design-vue'
 import {
   deletePicture,
-  editPicture,
   listPictureTagCategory,
   listPictureVOByPage,
-  uploadPicture,
 } from '../api/picture'
+import PictureEditModal from './PictureEditModal.vue'
 import { useUserStore } from '../store/user'
 import { formatDateTime, formatFileSize } from '../utils/format'
 
@@ -90,86 +88,13 @@ async function fetchData() {
   }
 }
 
-// ---------- 编辑图片信息 ----------
+// ---------- 编辑信息及重新上传 ----------
 const editVisible = ref(false)
-const editLoading = ref(false)
-const editingId = ref<string | null>(null)
-const editForm = reactive({
-  name: '',
-  introduction: '',
-  category: undefined as string | undefined,
-  tags: [] as string[],
-})
+const editingPicture = ref<PictureVO | null>(null)
 
 function openEdit(record: PictureVO) {
-  editingId.value = record.id
-  Object.assign(editForm, {
-    name: record.name ?? '',
-    introduction: record.introduction ?? '',
-    category: record.category || undefined,
-    tags: [...(record.tags ?? [])],
-  })
+  editingPicture.value = record
   editVisible.value = true
-}
-
-async function handleEditSubmit() {
-  if (!editingId.value) return
-  const name = editForm.name.trim()
-  if (!name) {
-    message.warning('请输入图片名称')
-    return
-  }
-  editLoading.value = true
-  try {
-    await editPicture({
-      id: editingId.value,
-      name,
-      introduction: editForm.introduction.trim(),
-      category: editForm.category?.trim(),
-      tags: editForm.tags.map((tag) => tag.trim()).filter(Boolean),
-    })
-    message.success('图片信息已更新')
-    editVisible.value = false
-    fetchData()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '保存失败')
-  } finally {
-    editLoading.value = false
-  }
-}
-
-// ---------- 重新上传（替换图片文件，沿用原图所在空间） ----------
-const reuploadingId = ref<string | null>(null)
-
-function handleReupload(file: File, record: PictureVO) {
-  if (!file.type.startsWith('image/')) {
-    message.error('只能上传图片文件')
-    return false
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    message.error('图片大小不能超过 5MB')
-    return false
-  }
-  void doReupload(file, record)
-  return false
-}
-
-/** 为表格每一行生成一个携带当前记录的 before-upload 处理函数 */
-function createReuploadHandler(record: PictureVO) {
-  return (file: File) => handleReupload(file, record)
-}
-
-async function doReupload(file: File, record: PictureVO) {
-  reuploadingId.value = record.id
-  try {
-    await uploadPicture(file, { id: record.id })
-    message.success(`图片「${record.name}」已重新上传`)
-    fetchData()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '重新上传失败')
-  } finally {
-    reuploadingId.value = null
-  }
 }
 
 // ---------- 删除 ----------
@@ -201,7 +126,7 @@ const columns = [
   { title: '标签', dataIndex: 'tags', key: 'tags', width: 150 },
   { title: '图片信息', key: 'picInfo', width: 130 },
   { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
-  { title: '操作', key: 'action', width: 320, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 240, fixed: 'right' as const },
 ]
 
 onMounted(() => {
@@ -309,20 +234,6 @@ onMounted(() => {
               <template #icon><EditOutlined /></template>
               编辑
             </a-button>
-            <a-upload
-              :show-upload-list="false"
-              :before-upload="createReuploadHandler(record)"
-              :disabled="reuploadingId === record.id"
-            >
-              <a-button
-                type="link"
-                size="small"
-                :loading="reuploadingId === record.id"
-              >
-                <template #icon><CloudUploadOutlined /></template>
-                重新上传
-              </a-button>
-            </a-upload>
             <a-popconfirm
               title="确定删除该图片吗？"
               ok-text="确定"
@@ -340,48 +251,11 @@ onMounted(() => {
     </a-table>
   </div>
 
-  <a-modal
+  <PictureEditModal
     v-model:open="editVisible"
-    title="编辑图片信息"
-    ok-text="保存"
-    cancel-text="取消"
-    :confirm-loading="editLoading"
-    centered
-    @ok="handleEditSubmit"
-  >
-    <a-form layout="vertical">
-      <a-form-item label="名称" required>
-        <a-input v-model:value="editForm.name" placeholder="请输入图片名称" />
-      </a-form-item>
-      <a-form-item label="简介">
-        <a-textarea
-          v-model:value="editForm.introduction"
-          placeholder="请输入图片简介"
-          :rows="3"
-          :maxlength="200"
-          show-count
-        />
-      </a-form-item>
-      <a-form-item label="分类">
-        <a-select
-          v-model:value="editForm.category"
-          placeholder="选择或输入分类"
-          allow-clear
-          show-search
-          :options="categoryOptions.map((item) => ({ value: item, label: item }))"
-        />
-      </a-form-item>
-      <a-form-item label="标签">
-        <a-select
-          v-model:value="editForm.tags"
-          placeholder="选择或输入标签"
-          mode="tags"
-          allow-clear
-          :options="tagOptions.map((item) => ({ value: item, label: item }))"
-        />
-      </a-form-item>
-    </a-form>
-  </a-modal>
+    :picture="editingPicture"
+    @saved="fetchData"
+  />
 </template>
 
 <style scoped>

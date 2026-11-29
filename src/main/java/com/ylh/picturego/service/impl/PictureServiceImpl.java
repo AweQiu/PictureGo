@@ -275,8 +275,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // DTO类转实体类
         Picture picture = new Picture();
         BeanUtil.copyProperties(pictureEditRequest, picture);
-        // List列表转String
-        picture.setTags(JSONUtil.toJsonStr(pictureEditRequest.getTags()));
+        // List列表转String（null 表示不修改标签，避免 JSONUtil.toJsonStr(null) 写入字符串 "null"）
+        if (pictureEditRequest.getTags() != null) {
+            picture.setTags(JSONUtil.toJsonStr(pictureEditRequest.getTags()));
+        }
         // 校验图片
         this.validPicture(picture);
         // 存在性校验
@@ -298,8 +300,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // DTO类转实体类
         Picture picture = new Picture();
         BeanUtil.copyProperties(pictureUpdateRequest, picture);
-        // List列表转String
-        picture.setTags(JSONUtil.toJsonStr(pictureUpdateRequest.getTags()));
+        // List列表转String（null 表示不修改标签，避免 JSONUtil.toJsonStr(null) 写入字符串 "null"）
+        if (pictureUpdateRequest.getTags() != null) {
+            picture.setTags(JSONUtil.toJsonStr(pictureUpdateRequest.getTags()));
+        }
         // 校验图片
         this.validPicture(picture);
         // 存在性校验

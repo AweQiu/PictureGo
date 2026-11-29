@@ -338,3 +338,48 @@ interface SpaceQueryRequest {
   spaceName?: string
   spaceLevel?: number
 }
+
+interface SpaceAnalyzeRequest {
+  spaceId?: number | string
+  queryPublic?: boolean
+  queryAll?: boolean
+}
+
+interface SpaceUsageAnalyzeResponse {
+  usedSize?: number
+  maxSize?: number
+  sizeUsageRatio?: number
+  usedCount?: number
+  maxCount?: number
+  countUsageRatio?: number
+}
+
+interface SpaceCategoryAnalyzeResponse {
+  category?: string
+  count?: number
+  totalSize?: number
+}
+
+interface SpaceTagAnalyzeResponse {
+  tag?: string
+  count?: number
+}
+
+interface SpaceSizeAnalyzeResponse {
+  sizeRange?: string
+  count?: number
+}
+
+interface SpaceUserAnalyzeRequest extends SpaceAnalyzeRequest {
+  userId?: number | string
+  timeDimension?: 'day' | 'week' | 'month'
+}
+
+interface SpaceUserAnalyzeResponse {
+  period?: string
+  count?: number
+}
+
+interface SpaceRankAnalyzeRequest {
+  topN?: number
+}

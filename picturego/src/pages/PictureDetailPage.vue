@@ -4,21 +4,18 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   AuditOutlined,
-  CloudUploadOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
 } from '@ant-design/icons-vue'
 import {
   deletePicture,
-  editPicture,
   getPictureById,
   getPictureVOById,
-  listPictureTagCategory,
   reviewPicture,
-  updatePicture,
   uploadPicture,
 } from '../api/picture'
+import PictureEditModal from '../components/PictureEditModal.vue'
 import PictureEditorModal from '../components/PictureEditorModal.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { PIC_REVIEW_STATUS } from '../constants/enums'
@@ -85,35 +82,6 @@ async function handleDownload() {
   }
 }
 
-// ---------- 重新上传（替换图片文件） ----------
-const reuploadVisible = ref(false)
-const reuploading = ref(false)
-
-async function handleReupload(file: File) {
-  const target = picture.value
-  if (!target) return false
-  if (!file.type.startsWith('image/')) {
-    message.error('只能上传图片文件')
-    return false
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    message.error('图片大小不能超过 5MB')
-    return false
-  }
-  reuploading.value = true
-  try {
-    await uploadPicture(file, { id: target.id })
-    message.success('图片已重新上传')
-    reuploadVisible.value = false
-    fetchDetail()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '重新上传失败')
-  } finally {
-    reuploading.value = false
-  }
-  return false
-}
-
 // ---------- 图片在线编辑 ----------
 const imageEditorVisible = ref(false)
 const imageEditorSaving = ref(false)
@@ -143,71 +111,8 @@ async function handleOutPaintingApplied() {
   await fetchDetail()
 }
 
-// ---------- 编辑信息 ----------
+// ---------- 编辑信息及重新上传 ----------
 const editVisible = ref(false)
-const editLoading = ref(false)
-const editForm = reactive({
-  name: '',
-  introduction: '',
-  category: undefined as string | undefined,
-  tags: [] as string[],
-})
-
-const categoryOptions = ref<string[]>([])
-const tagOptions = ref<string[]>([])
-
-async function fetchTagCategory() {
-  try {
-    const data = await listPictureTagCategory()
-    categoryOptions.value = data.categories ?? []
-    tagOptions.value = data.tags ?? []
-  } catch (error) {
-    console.error('获取分类标签失败', error)
-  }
-}
-
-function openEdit() {
-  const target = picture.value
-  if (!target) return
-  Object.assign(editForm, {
-    name: target.name ?? '',
-    introduction: target.introduction ?? '',
-    category: target.category || undefined,
-    tags: target.tags ?? [],
-  })
-  editVisible.value = true
-}
-
-async function handleEditSubmit() {
-  const target = picture.value
-  if (!target) return
-  if (!editForm.name.trim()) {
-    message.warning('图片名称不能为空')
-    return
-  }
-  editLoading.value = true
-  try {
-    const payload = {
-      id: target.id,
-      name: editForm.name.trim(),
-      introduction: editForm.introduction.trim() || undefined,
-      category: editForm.category || undefined,
-      tags: editForm.tags,
-    }
-    if (canManage.value) {
-      await updatePicture(payload)
-    } else {
-      await editPicture(payload)
-    }
-    message.success('图片信息已更新')
-    editVisible.value = false
-    fetchDetail()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '保存失败')
-  } finally {
-    editLoading.value = false
-  }
-}
 
 // ---------- 删除 ----------
 const deleteLoading = ref(false)
@@ -299,7 +204,6 @@ async function handleReviewSubmit() {
 
 onMounted(() => {
   fetchDetail()
-  fetchTagCategory()
 })
 </script>
 
@@ -384,7 +288,7 @@ onMounted(() => {
             审核
           </a-button>
           <template v-if="canOperate">
-            <a-button @click="openEdit">
+            <a-button @click="editVisible = true">
               <template #icon><EditOutlined /></template>
               编辑信息
             </a-button>
@@ -404,10 +308,6 @@ onMounted(() => {
               </a-button>
             </a-popconfirm>
           </template>
-          <a-button v-if="canOperate" @click="reuploadVisible = true">
-            <template #icon><CloudUploadOutlined /></template>
-            重新上传
-          </a-button>
         </div>
       </section>
     </div>
@@ -450,25 +350,12 @@ onMounted(() => {
     </a-form>
   </a-modal>
 
-  <a-modal
-    v-model:open="reuploadVisible"
-    title="重新上传"
-    :footer="null"
-    centered
-  >
-    <a-upload-dragger
-      accept="image/*"
-      :show-upload-list="false"
-      :before-upload="handleReupload"
-      :disabled="reuploading"
-    >
-      <a-spin :spinning="reuploading" tip="上传中...">
-        <p class="reupload-icon"><CloudUploadOutlined /></p>
-        <p class="reupload-text">点击或拖拽图片替换当前文件</p>
-        <p class="reupload-hint">支持 jpg / png / webp 等图片格式，大小不超过 5MB</p>
-      </a-spin>
-    </a-upload-dragger>
-  </a-modal>
+  <PictureEditModal
+    v-model:open="editVisible"
+    :picture="picture"
+    :admin="canManage"
+    @saved="fetchDetail"
+  />
 
   <PictureEditorModal
     v-if="picture"
@@ -480,49 +367,6 @@ onMounted(() => {
     @save="handleEditorSave"
     @out-painting-applied="handleOutPaintingApplied"
   />
-
-  <a-modal
-    v-model:open="editVisible"
-    title="编辑信息"
-    ok-text="保存"
-    cancel-text="取消"
-    :confirm-loading="editLoading"
-    centered
-    @ok="handleEditSubmit"
-  >
-    <a-form layout="vertical">
-      <a-form-item label="名称" required>
-        <a-input v-model:value="editForm.name" placeholder="请输入图片名称" />
-      </a-form-item>
-      <a-form-item label="简介">
-        <a-textarea
-          v-model:value="editForm.introduction"
-          placeholder="请输入图片简介"
-          :rows="3"
-          :maxlength="200"
-          show-count
-        />
-      </a-form-item>
-      <a-form-item label="分类">
-        <a-select
-          v-model:value="editForm.category"
-          placeholder="选择分类"
-          allow-clear
-          show-search
-          :options="categoryOptions.map((item) => ({ value: item, label: item }))"
-        />
-      </a-form-item>
-      <a-form-item label="标签">
-        <a-select
-          v-model:value="editForm.tags"
-          placeholder="选择标签"
-          mode="multiple"
-          allow-clear
-          :options="tagOptions.map((item) => ({ value: item, label: item }))"
-        />
-      </a-form-item>
-    </a-form>
-  </a-modal>
 </template>
 
 <style scoped>
@@ -630,24 +474,6 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 24px;
-}
-
-.reupload-icon {
-  margin-bottom: 8px;
-  font-size: 38px;
-  color: #1677ff;
-}
-
-.reupload-text {
-  margin: 0;
-  font-size: 14px;
-  color: #1f2d3d;
-}
-
-.reupload-hint {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: #8c8c8c;
 }
 
 @media (max-width: 900px) {
