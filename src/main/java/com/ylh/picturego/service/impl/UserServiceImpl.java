@@ -42,14 +42,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public long userRegister(UserRegisterRequest userRegisterRequest) {
         // 参数校验
-        ThrowUtils.throwException(StrUtil.hasBlank(userRegisterRequest.getUserAccount(), userRegisterRequest.getUserPassword(), userRegisterRequest.getCheckPassword()), ErrorCode.PARAMS_ERROR, "参数为空");
-        ThrowUtils.throwException(userRegisterRequest.getUserAccount().length() < 6, ErrorCode.PARAMS_ERROR, "账号长度不能小于6");
-        ThrowUtils.throwException(userRegisterRequest.getUserPassword().length() < 8, ErrorCode.PARAMS_ERROR, "密码长度不能小于8");
-        ThrowUtils.throwException(!userRegisterRequest.getUserPassword().equals(userRegisterRequest.getCheckPassword()), ErrorCode.PARAMS_ERROR, "两次输入的密码不一致");
+        ThrowUtils.throwIf(StrUtil.hasBlank(userRegisterRequest.getUserAccount(), userRegisterRequest.getUserPassword(), userRegisterRequest.getCheckPassword()), ErrorCode.PARAMS_ERROR, "参数为空");
+        ThrowUtils.throwIf(userRegisterRequest.getUserAccount().length() < 6, ErrorCode.PARAMS_ERROR, "账号长度不能小于6");
+        ThrowUtils.throwIf(userRegisterRequest.getUserPassword().length() < 8, ErrorCode.PARAMS_ERROR, "密码长度不能小于8");
+        ThrowUtils.throwIf(!userRegisterRequest.getUserPassword().equals(userRegisterRequest.getCheckPassword()), ErrorCode.PARAMS_ERROR, "两次输入的密码不一致");
         // 重复性校验
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("userAccount", userRegisterRequest.getUserAccount());
-        ThrowUtils.throwException(this.baseMapper.selectCount(queryWrapper) > 0, ErrorCode.PARAMS_ERROR, "用户账号已存在");
+        ThrowUtils.throwIf(this.baseMapper.selectCount(queryWrapper) > 0, ErrorCode.PARAMS_ERROR, "用户账号已存在");
         // 密码加密
         String encryptedPassword = EncryptUtil.getEncryptPassword(userRegisterRequest.getUserPassword(), "PasswordSalt");
         // 保存用户
@@ -66,9 +66,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public LoginUserVO userLogin(UserLoginRequest userLoginRequest, HttpServletRequest request) {
         // 参数校验
-        ThrowUtils.throwException(StrUtil.hasBlank(userLoginRequest.getUserAccount(), userLoginRequest.getUserPassword()), ErrorCode.PARAMS_ERROR, "参数为空");
-        ThrowUtils.throwException(userLoginRequest.getUserAccount().length() < 6, ErrorCode.PARAMS_ERROR, "账号长度不能小于6");
-        ThrowUtils.throwException(userLoginRequest.getUserPassword().length() < 8, ErrorCode.PARAMS_ERROR, "密码长度不能小于8");
+        ThrowUtils.throwIf(StrUtil.hasBlank(userLoginRequest.getUserAccount(), userLoginRequest.getUserPassword()), ErrorCode.PARAMS_ERROR, "参数为空");
+        ThrowUtils.throwIf(userLoginRequest.getUserAccount().length() < 6, ErrorCode.PARAMS_ERROR, "账号长度不能小于6");
+        ThrowUtils.throwIf(userLoginRequest.getUserPassword().length() < 8, ErrorCode.PARAMS_ERROR, "密码长度不能小于8");
         // 密码加密
         String encryptedPassword = userLoginRequest.getUserPassword();
         encryptedPassword = DigestUtil.md5Hex(encryptedPassword + "PasswordSalt");
@@ -80,7 +80,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (user == null) {
             log.info("User Login Failed: userAccount cannot match userPassword");
         }
-        ThrowUtils.throwException(user == null, ErrorCode.PARAMS_ERROR, "用户不存在或账号或密码错误");
+        ThrowUtils.throwIf(user == null, ErrorCode.PARAMS_ERROR, "用户不存在或账号或密码错误");
         // 保存登录态
         request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, user);
         return LoginUserVO.objToLoginVO(user);
@@ -91,10 +91,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         // 判断是否登录
         Object userObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
         User currentUser = (User) userObj;
-        ThrowUtils.throwException(currentUser == null || currentUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(currentUser == null || currentUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
         // 从数据库查询，更新内存中的用户信息
         currentUser = this.getById(currentUser.getId());
-        ThrowUtils.throwException(currentUser == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(currentUser == null, ErrorCode.NOT_LOGIN_ERROR);
         return currentUser;
     }
 
@@ -114,7 +114,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     public boolean userLogout(HttpServletRequest request) {
         // 判断是否登录
         Object userObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
-        ThrowUtils.throwException(userObj == null, ErrorCode.NOT_LOGIN_ERROR, "未登录");
+        ThrowUtils.throwIf(userObj == null, ErrorCode.NOT_LOGIN_ERROR, "未登录");
         // 移除登录态
         request.getSession().removeAttribute(UserConstant.USER_LOGIN_STATE);
         return true;
@@ -131,7 +131,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         // 仅允许创建等级严格低于自己的用户，防止创建平级/高等级账号绕过限制
         UserRoleEnum loginRole = UserRoleEnum.getEnumByValue(loginUser.getUserRole());
         UserRoleEnum newRole = UserRoleEnum.getEnumByValue(user.getUserRole());
-        ThrowUtils.throwException(
+        ThrowUtils.throwIf(
                 loginRole == null || newRole == null || newRole.getLevel() >= loginRole.getLevel(),
                 ErrorCode.NO_AUTH_ERROR, "无权限创建该角色");
         // 设置默认密码
@@ -139,7 +139,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         user.setUserPassword(originPassword);
         // 保存用户
         boolean result = this.save(user);
-        ThrowUtils.throwException(!result, ErrorCode.OPERATION_ERROR, "用户添加失败");
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "用户添加失败");
         return user.getId();
     }
 
@@ -147,22 +147,22 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     public void deleteUser(Long id, User loginUser) {
         // 校验目标用户存在
         User targetUser = this.getById(id);
-        ThrowUtils.throwException(targetUser == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        ThrowUtils.throwIf(targetUser == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
         // 校验用户等级权限（禁止平级操作）
-        ThrowUtils.throwException(
+        ThrowUtils.throwIf(
                 !this.canManageUser(loginUser, targetUser),
                 ErrorCode.NO_AUTH_ERROR, "无权限操作同级或更高级别的用户");
         boolean result = this.removeById(id);
-        ThrowUtils.throwException(!result, ErrorCode.OPERATION_ERROR, "用户删除失败");
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "用户删除失败");
     }
 
     @Override
     public void updateUser(UserUpdateRequest userUpdateRequest, User loginUser) {
         // 校验目标用户存在
         User targetUser = this.getById(userUpdateRequest.getId());
-        ThrowUtils.throwException(targetUser == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        ThrowUtils.throwIf(targetUser == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
         // 等级权限（禁止平级操作）
-        ThrowUtils.throwException(
+        ThrowUtils.throwIf(
                 !this.canManageUser(loginUser, targetUser),
                 ErrorCode.NO_AUTH_ERROR, "无权限操作同级或更高级别的用户");
         // 限制角色变更：仅等级严格高于目标用户者可修改其角色，任何人不能修改自己的角色
@@ -170,21 +170,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (StrUtil.isNotBlank(newRole) && !newRole.equals(targetUser.getUserRole())) {
             UserRoleEnum loginRole = UserRoleEnum.getEnumByValue(loginUser.getUserRole());
             UserRoleEnum targetRole = UserRoleEnum.getEnumByValue(targetUser.getUserRole());
-            ThrowUtils.throwException(
+            ThrowUtils.throwIf(
                     loginRole == null || targetRole == null || loginRole.getLevel() <= targetRole.getLevel(),
                     ErrorCode.NO_AUTH_ERROR, "无权限修改该用户的角色");
         }
         User user = new User();
         BeanUtil.copyProperties(userUpdateRequest, user);
         boolean result = this.updateById(user);
-        ThrowUtils.throwException(!result, ErrorCode.OPERATION_ERROR, "用户编辑失败");
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "用户编辑失败");
     }
 
     @Override
     public User getUserById(Long id) {
-        ThrowUtils.throwException(id == null || id <= 0, ErrorCode.PARAMS_ERROR, "用户ID有误");
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR, "用户ID有误");
         User user = this.getById(id);
-        ThrowUtils.throwException(user == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        ThrowUtils.throwIf(user == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
         return user;
     }
 
@@ -213,7 +213,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest) {
-        ThrowUtils.throwException(userQueryRequest == null, ErrorCode.PARAMS_ERROR, "请求参数为空");
+        ThrowUtils.throwIf(userQueryRequest == null, ErrorCode.PARAMS_ERROR, "请求参数为空");
         Long id = userQueryRequest.getId();
         String userName = userQueryRequest.getUserName();
         String userAccount = userQueryRequest.getUserAccount();

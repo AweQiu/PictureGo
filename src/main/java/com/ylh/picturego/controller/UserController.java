@@ -31,7 +31,7 @@ public class UserController {
      */
     @PostMapping("/register")
     public Result<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest) {
-        ThrowUtils.throwException(userRegisterRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userRegisterRequest == null, ErrorCode.PARAMS_ERROR);
         return ResultUtils.success(userService.userRegister(userRegisterRequest));
     }
 
@@ -43,7 +43,7 @@ public class UserController {
      */
     @PostMapping("/login")
     public Result<LoginUserVO> userLogin(@RequestBody UserLoginRequest userLoginRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(userLoginRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userLoginRequest == null, ErrorCode.PARAMS_ERROR);
         return ResultUtils.success(userService.userLogin(userLoginRequest, request));
     }
     /**
@@ -75,7 +75,7 @@ public class UserController {
     @PostMapping("/add")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public Result<Long> addUsers(@RequestBody UserAddRequest userAddRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(userAddRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userAddRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(userService.addUser(userAddRequest, loginUser));
     }
@@ -110,7 +110,7 @@ public class UserController {
     @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public Result<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(deleteRequest == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(deleteRequest == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         userService.deleteUser(deleteRequest.getId(), loginUser);
         return ResultUtils.success(true);
@@ -125,7 +125,7 @@ public class UserController {
     @PostMapping("/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public Result<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(userUpdateRequest == null || userUpdateRequest.getId() == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userUpdateRequest == null || userUpdateRequest.getId() == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         userService.updateUser(userUpdateRequest, loginUser);
         return ResultUtils.success(true);
@@ -138,7 +138,7 @@ public class UserController {
     @PostMapping("/list/page/vo")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public Result<Page<UserVO>> getUserList(@RequestBody UserQueryRequest userQueryRequest) {
-        ThrowUtils.throwException(userQueryRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userQueryRequest == null, ErrorCode.PARAMS_ERROR);
         return ResultUtils.success(userService.listUserVOPage(userQueryRequest));
     }
 }

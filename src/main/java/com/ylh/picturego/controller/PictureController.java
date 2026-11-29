@@ -85,7 +85,7 @@ public class PictureController {
             @RequestBody PictureUploadByBatchRequest pictureUploadByBatchRequest,
             HttpServletRequest request
     ) {
-        ThrowUtils.throwException(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(pictureService.uploadPictureByBatch(pictureUploadByBatchRequest, loginUser));
     }
@@ -101,7 +101,7 @@ public class PictureController {
             @RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request
     ) {
-        ThrowUtils.throwException(deleteRequest == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(deleteRequest == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         Long pictureId = deleteRequest.getId();
         User loginUser = userService.getLoginUser(request);
         pictureService.deletePicture(pictureId, loginUser);
@@ -133,7 +133,7 @@ public class PictureController {
      */
     @PostMapping("/edit")
     public Result<Boolean> editPicture(@RequestBody PictureEditRequest pictureEditRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(pictureEditRequest == null || pictureEditRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(pictureEditRequest == null || pictureEditRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         pictureService.editPicture(pictureEditRequest, loginUser);
         return ResultUtils.success(true);
@@ -221,7 +221,7 @@ public class PictureController {
     @PostMapping("/review")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public Result<Boolean> reviewPicture(@RequestBody PictureReviewRequest pictureReviewRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(pictureReviewRequest == null || pictureReviewRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(pictureReviewRequest == null || pictureReviewRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         // 获取登录用户
         User loginUser = userService.getLoginUser(request);
         pictureService.reviewPicture(pictureReviewRequest, loginUser);
@@ -235,7 +235,7 @@ public class PictureController {
      */
     @PostMapping("/search/picture")
     public Result<List<ImageSearchResult>> searchPictureByPicture(@RequestBody SearchPictureByPictureRequest searchPictureByPictureRequest) {
-        ThrowUtils.throwException(searchPictureByPictureRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(searchPictureByPictureRequest == null, ErrorCode.PARAMS_ERROR);
         return ResultUtils.success(pictureService.searchPictureByPicture(searchPictureByPictureRequest));
     }
 
@@ -247,7 +247,7 @@ public class PictureController {
      */
     @PostMapping("/search/color")
     public Result<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest searchPictureByColorRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(searchPictureByColorRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(searchPictureByColorRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(pictureService.searchPictureByColor(searchPictureByColorRequest, loginUser));
     }
@@ -260,7 +260,7 @@ public class PictureController {
      */
     @PostMapping("/edit/batch")
     public Result<Boolean> editPictureByBatch(@RequestBody PictureEditByBatchRequest pictureEditByBatchRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(pictureEditByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(pictureEditByBatchRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         pictureService.editPictureByBatch(pictureEditByBatchRequest, loginUser);
         return ResultUtils.success(true);
@@ -274,7 +274,7 @@ public class PictureController {
      */
     @PostMapping("/out_painting/create_task")
     public Result<CreateOutPaintingTaskResponse> createPictureOutPaintingTask(@RequestBody CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(
+        ThrowUtils.throwIf(
                 createPictureOutPaintingTaskRequest == null ||
                 createPictureOutPaintingTaskRequest.getPictureId() == null,
                 ErrorCode.PARAMS_ERROR);
@@ -290,7 +290,7 @@ public class PictureController {
      */
     @GetMapping("/out_painting/get_task")
     public Result<GetOutPaintingTaskResponse> getPictureOutPaintingTask(String taskId) {
-        ThrowUtils.throwException(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR, "任务ID不能为空");
+        ThrowUtils.throwIf(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR, "任务ID不能为空");
         return ResultUtils.success(aliYunAiApi.getOutPaintingTask(taskId));
     }
 }

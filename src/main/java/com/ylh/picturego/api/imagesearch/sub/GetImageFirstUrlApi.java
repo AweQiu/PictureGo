@@ -31,7 +31,7 @@ public class GetImageFirstUrlApi {
      * @return 图片列表页面地址，页面中没有相似图片时为 null
      */
     public static String getImageFirstUrl(String url) {
-        ThrowUtils.throwException(StrUtil.isBlank(url), ErrorCode.PARAMS_ERROR, "搜索页url不能为空");
+        ThrowUtils.throwIf(StrUtil.isBlank(url), ErrorCode.PARAMS_ERROR, "搜索页url不能为空");
         Document document;
         try {
             // 获取HTML内容，必须携带浏览器 UA，否则百度可能返回风控页

@@ -51,24 +51,24 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
     @Override
     public void validSpace(Space space, boolean isAdd) {
         // 参数校验
-        ThrowUtils.throwException(space == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(space == null, ErrorCode.PARAMS_ERROR);
         String spaceName = space.getSpaceName();
         Integer spaceLevel = space.getSpaceLevel();
         SpaceLevelEnum spaceLevelEnum = SpaceLevelEnum.getEnumByValue(spaceLevel);
         // 创建时校验
         if (isAdd) {
-            ThrowUtils.throwException(StrUtil.isBlank(spaceName), ErrorCode.PARAMS_ERROR, "空间名称不能为空");
-            ThrowUtils.throwException(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
-            ThrowUtils.throwException(spaceLevel == null, ErrorCode.PARAMS_ERROR, "空间等级不能为空");
-            ThrowUtils.throwException(spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
+            ThrowUtils.throwIf(StrUtil.isBlank(spaceName), ErrorCode.PARAMS_ERROR, "空间名称不能为空");
+            ThrowUtils.throwIf(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
+            ThrowUtils.throwIf(spaceLevel == null, ErrorCode.PARAMS_ERROR, "空间等级不能为空");
+            ThrowUtils.throwIf(spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
         }
         // 更新时校验
         else {
             if (spaceName != null) {
-                ThrowUtils.throwException(StrUtil.isBlank(spaceName), ErrorCode.PARAMS_ERROR, "空间名称不能为空");
-                ThrowUtils.throwException(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
+                ThrowUtils.throwIf(StrUtil.isBlank(spaceName), ErrorCode.PARAMS_ERROR, "空间名称不能为空");
+                ThrowUtils.throwIf(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
             }
-            ThrowUtils.throwException(spaceLevel != null && spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
+            ThrowUtils.throwIf(spaceLevel != null && spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
         }
     }
 
@@ -90,7 +90,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         // 非管理员只能创建普通空间
         long userId = loginUser.getId();
         space.setUserId(userId);
-        ThrowUtils.throwException(
+        ThrowUtils.throwIf(
                 space.getSpaceLevel() != SpaceLevelEnum.COMMON.getValue() &&
                 !userService.isAdmin(loginUser),
                 ErrorCode.NO_AUTH_ERROR, "无权限创建指定级别空间"
@@ -105,9 +105,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
                             .eq(Space::getUserId, userId)
                             .exists();
                     // 如果已有私有空间，则不允许创建
-                    ThrowUtils.throwException(exists, ErrorCode.OPERATION_ERROR, "仅能创建一个私有空间");
+                    ThrowUtils.throwIf(exists, ErrorCode.OPERATION_ERROR, "仅能创建一个私有空间");
                     // 创建私有空间
-                    ThrowUtils.throwException(!this.save(space), ErrorCode.OPERATION_ERROR, "创建空间失败");
+                    ThrowUtils.throwIf(!this.save(space), ErrorCode.OPERATION_ERROR, "创建空间失败");
                 }finally {
                     lockMap.remove(userId);
                 }
@@ -185,7 +185,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
     @Override
     public void fillSpaceByLevel(Space space) {
         SpaceLevelEnum spaceLevelEnum = SpaceLevelEnum.getEnumByValue(space.getSpaceLevel());
-        ThrowUtils.throwException(spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
+        ThrowUtils.throwIf(spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
         // 未指定初始值，则使用枚举的初始值
         if (space.getMaxSize() == null) {
             space.setMaxSize(spaceLevelEnum.getMaxSize());
@@ -197,7 +197,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
 
     @Override
     public void checkSpaceAuth(User loginUser, Space space) {
-        ThrowUtils.throwException(
+        ThrowUtils.throwIf(
                 !loginUser.getId().equals(space.getUserId()) &&
                 !userService.isAdmin(loginUser),
                 ErrorCode.NO_AUTH_ERROR, "无空间权限"

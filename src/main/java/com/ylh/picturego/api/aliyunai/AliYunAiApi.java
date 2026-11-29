@@ -42,7 +42,7 @@ public class AliYunAiApi {
      * @return 创建任务响应
      */
     public CreateOutPaintingTaskResponse createOutPaintingTask(CreateOutPaintingTaskRequest createOutPaintingTaskRequest) {
-        ThrowUtils.throwException(createOutPaintingTaskRequest == null, ErrorCode.PARAMS_ERROR, "扩图参数为空");
+        ThrowUtils.throwIf(createOutPaintingTaskRequest == null, ErrorCode.PARAMS_ERROR, "扩图参数为空");
         String requestBody;
         try {
             requestBody = objectMapper.writeValueAsString(createOutPaintingTaskRequest);
@@ -83,7 +83,7 @@ public class AliYunAiApi {
      * @return 查询任务结果响应
      */
     public GetOutPaintingTaskResponse getOutPaintingTask(String taskId) {
-        ThrowUtils.throwException(taskId == null, ErrorCode.PARAMS_ERROR, "任务ID为空");
+        ThrowUtils.throwIf(taskId == null, ErrorCode.PARAMS_ERROR, "任务ID为空");
         String url = String.format(GET_OUT_PAINTING_TASK_URL, taskId);
         try (HttpResponse httpResponse = HttpRequest.get(url)
                 .header("Authorization", "Bearer " + apiKey)

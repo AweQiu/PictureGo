@@ -46,7 +46,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
     @Override
     public SpaceUsageAnalyzeResponse getSpaceUsageAnalyze(SpaceUsageAnalyzeRequest spaceUsageAnalyzeRequest, User loginUser) {
         // 校验参数
-        ThrowUtils.throwException(spaceUsageAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceUsageAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
         // 全空间或公共图库，从Picture表查询
         if (spaceUsageAnalyzeRequest.isQueryAll() || spaceUsageAnalyzeRequest.isQueryPublic()) {
             // 权限校验
@@ -69,10 +69,10 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
         // 指定空间直接从Space表查询
         if (spaceUsageAnalyzeRequest.getSpaceId() != null) {
             Long spaceId = spaceUsageAnalyzeRequest.getSpaceId();
-            ThrowUtils.throwException(spaceId == null || spaceId <= 0, ErrorCode.PARAMS_ERROR);
+            ThrowUtils.throwIf(spaceId == null || spaceId <= 0, ErrorCode.PARAMS_ERROR);
             // 校验空间
             Space space = spaceService.getById(spaceId);
-            ThrowUtils.throwException(space == null || space.getId() <= 0, ErrorCode.PARAMS_ERROR, "空间不存在");
+            ThrowUtils.throwIf(space == null || space.getId() <= 0, ErrorCode.PARAMS_ERROR, "空间不存在");
             // 权限校验
             checkSpaceAnalyzeAuth(spaceUsageAnalyzeRequest, loginUser);
             // 统计空间使用空间
@@ -90,7 +90,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
 
     @Override
     public List<SpaceCategoryAnalyzeResponse> getSpaceCategoryAnalyze(SpaceCategoryAnalyzeRequest spaceCategoryAnalyzeRequest, User loginUser) {
-        ThrowUtils.throwException(spaceCategoryAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceCategoryAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
         // 权限校验
         checkSpaceAnalyzeAuth(spaceCategoryAnalyzeRequest, loginUser);
         // 构造查询条件
@@ -119,7 +119,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
 
     @Override
     public List<SpaceTagAnalyzeResponse> getSpaceTagAnalyze(SpaceTagAnalyzeRequest spaceTagAnalyzeRequest, User loginUser) {
-        ThrowUtils.throwException(spaceTagAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceTagAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
         // 权限校验
         checkSpaceAnalyzeAuth(spaceTagAnalyzeRequest, loginUser);
         // 构造查询条件
@@ -146,7 +146,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
 
     @Override
     public List<SpaceSizeAnalyzeResponse> getSpaceSizeAnalyze(SpaceSizeAnalyzeRequest spaceSizeAnalyzeRequest, User loginUser) {
-        ThrowUtils.throwException(spaceSizeAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceSizeAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
         // 权限校验
         checkSpaceAnalyzeAuth(spaceSizeAnalyzeRequest, loginUser);
         // 构造查询条件
@@ -175,7 +175,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
 
     @Override
     public List<SpaceUserAnalyzeResponse> getSpaceUserAnalyze(SpaceUserAnalyzeRequest spaceUserAnalyzeRequest, User loginUser) {
-        ThrowUtils.throwException(spaceUserAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceUserAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
         // 权限校验
         checkSpaceAnalyzeAuth(spaceUserAnalyzeRequest, loginUser);
         // 构造查询条件
@@ -214,9 +214,9 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
 
     @Override
     public List<Space> getSpaceRankAnalyze(SpaceRankAnalyzeRequest spaceRankAnalyzeRequest, User loginUser) {
-        ThrowUtils.throwException(spaceRankAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceRankAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
         // 权限校验
-        ThrowUtils.throwException(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR, "权限不足");
+        ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR, "权限不足");
         // 构造查询条件
         QueryWrapper<Space> queryWrapper = new QueryWrapper<>();
         queryWrapper.select("id", "spaceName", "userId", "totalSize")
@@ -237,13 +237,13 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
         boolean queryAll = spaceAnalyzeRequest.isQueryAll();
         // 如果分析所有空间或公共图库，需要管理员权限
         if (queryAll || queryPublic) {
-            ThrowUtils.throwException(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
+            ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
         } else {
             Long spaceId = spaceAnalyzeRequest.getSpaceId();
-            ThrowUtils.throwException(spaceId == null, ErrorCode.PARAMS_ERROR);
+            ThrowUtils.throwIf(spaceId == null, ErrorCode.PARAMS_ERROR);
             // 分析指定空间，需要管理员或所有者权限
             Space space = spaceService.getById(spaceId);
-            ThrowUtils.throwException(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
+            ThrowUtils.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
             spaceService.checkSpaceAuth(loginUser, space);
         }
     }

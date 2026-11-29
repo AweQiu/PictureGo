@@ -29,7 +29,7 @@ public class GetImageListApi {
      * @return 图片列表
      */
     public static List<ImageSearchResult> getImageList(String url) {
-        ThrowUtils.throwException(StrUtil.isBlank(url), ErrorCode.PARAMS_ERROR, "图片列表url不能为空");
+        ThrowUtils.throwIf(StrUtil.isBlank(url), ErrorCode.PARAMS_ERROR, "图片列表url不能为空");
         try (HttpResponse httpResponse = HttpUtil.createGet(url)
                 .header("User-Agent", USER_AGENT)
                 .header("Referer", "https://graph.baidu.com/")
@@ -64,9 +64,9 @@ public class GetImageListApi {
     private static List<ImageSearchResult> processResponse(String responsebody) {
         // 解析响应对象
         JSONObject jsonObject = new JSONObject(responsebody);
-        ThrowUtils.throwException(!jsonObject.containsKey("data"), ErrorCode.OPERATION_ERROR, "未获取到图片列表");
+        ThrowUtils.throwIf(!jsonObject.containsKey("data"), ErrorCode.OPERATION_ERROR, "未获取到图片列表");
         JSONObject data = jsonObject.getJSONObject("data");
-        ThrowUtils.throwException(!data.containsKey("list"), ErrorCode.OPERATION_ERROR, "未获取到图片列表");
+        ThrowUtils.throwIf(!data.containsKey("list"), ErrorCode.OPERATION_ERROR, "未获取到图片列表");
         JSONArray list = data.getJSONArray("list");
         return JSONUtil.toList(list, ImageSearchResult.class);
     }

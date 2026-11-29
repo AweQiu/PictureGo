@@ -50,7 +50,7 @@ public class SpaceController {
      */
     @PostMapping("/add")
     public Result<Long> addSpace(@RequestBody SpaceAddRequest spaceAddRequest, HttpServletRequest request) {
-        ThrowUtils.throwException(spaceAddRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceAddRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         long newId = spaceService.addSpace(spaceAddRequest, loginUser);
         return ResultUtils.success(newId);
@@ -68,16 +68,16 @@ public class SpaceController {
             @RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request
     ) {
-        ThrowUtils.throwException(deleteRequest.getId() == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(deleteRequest.getId() == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         Long id = deleteRequest.getId();
         User loginUser = userService.getLoginUser(request);
         // 判断是否存在
         Space oldSpace = spaceService.getById(id);
-        ThrowUtils.throwException(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
         // 仅本人和管理员可以删除
         spaceService.checkSpaceAuth(loginUser, oldSpace);
         // 删除空间
-        ThrowUtils.throwException(!spaceService.removeById(id), ErrorCode.OPERATION_ERROR, "删除失败");
+        ThrowUtils.throwIf(!spaceService.removeById(id), ErrorCode.OPERATION_ERROR, "删除失败");
         return ResultUtils.success(true);
     }
 
@@ -94,7 +94,7 @@ public class SpaceController {
             @RequestBody SpaceUpdateRequest spaceUpdateRequest,
             HttpServletRequest request
     ) {
-        ThrowUtils.throwException(spaceUpdateRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceUpdateRequest == null, ErrorCode.PARAMS_ERROR);
         // DTO类转实体类
         Space space = new Space();
         BeanUtils.copyProperties(spaceUpdateRequest, space);
@@ -105,9 +105,9 @@ public class SpaceController {
         // 判断是否存在
         Long id = spaceUpdateRequest.getId();
         Space oldSpace = spaceService.getById(id);
-        ThrowUtils.throwException(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
         // 操作数据库
-        ThrowUtils.throwException(!spaceService.updateById(space), ErrorCode.OPERATION_ERROR, "更新失败");
+        ThrowUtils.throwIf(!spaceService.updateById(space), ErrorCode.OPERATION_ERROR, "更新失败");
         return ResultUtils.success(true);
     }
 
@@ -123,7 +123,7 @@ public class SpaceController {
             @RequestBody SpaceEditRequest spaceEditRequest,
             HttpServletRequest request
     ) {
-        ThrowUtils.throwException(spaceEditRequest == null || spaceEditRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(spaceEditRequest == null || spaceEditRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         // DTO类转实体类
         Space space = new Space();
         BeanUtil.copyProperties(spaceEditRequest, space);
@@ -137,12 +137,12 @@ public class SpaceController {
         // 存在性校验
         long id = spaceEditRequest.getId();
         Space oldSpace = spaceService.getById(id);
-        ThrowUtils.throwException(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         // 权限校验，非本人则权限不得低于管理员
         spaceService.checkSpaceAuth(loginUser, oldSpace);
         // 操作数据库
         boolean result = spaceService.updateById(space);
-        ThrowUtils.throwException(!result, ErrorCode.OPERATION_ERROR, "空间编辑失败");
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "空间编辑失败");
         return ResultUtils.success(true);
     }
 
@@ -155,10 +155,10 @@ public class SpaceController {
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public Result<Space> getSpaceById(@RequestParam Long id) {
-        ThrowUtils.throwException(id <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         Space space = spaceService.getById(id);
-        ThrowUtils.throwException(space == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
         return ResultUtils.success(space);
     }
 
@@ -171,10 +171,10 @@ public class SpaceController {
      */
     @GetMapping("/get/vo")
     public Result<SpaceVO> getSpaceVOById(@RequestParam Long id, HttpServletRequest request) {
-        ThrowUtils.throwException(id <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         Space space = spaceService.getById(id);
-        ThrowUtils.throwException(space == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
         // 获取封装类
         SpaceVO spaceVO = spaceService.getSpaceVO(space, request);
         return ResultUtils.success(spaceVO);
@@ -211,7 +211,7 @@ public class SpaceController {
         long current = spaceQueryRequest.getCurrent();
         long size = spaceQueryRequest.getPageSize();
         // 限制爬虫
-        ThrowUtils.throwException(size > 20, ErrorCode.PARAMS_ERROR, "分页大小不能超过20");
+        ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR, "分页大小不能超过20");
         // 查询数据库
         Page<Space> spacePage = spaceService.page(
                 new Page<>(current, size),

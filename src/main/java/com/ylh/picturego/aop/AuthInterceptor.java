@@ -39,7 +39,7 @@ public class AuthInterceptor {
         }
         // 获取当前登录用户
         User loginUser = userService.getLoginUser(request);
-        ThrowUtils.throwException(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
         // 判断是否需要权限
         UserRoleEnum mustRole = UserRoleEnum.getEnumByValue(authCheck.mustRole());
         // 无需权限，直接放行
@@ -48,7 +48,7 @@ public class AuthInterceptor {
         }
         // 需要权限，判断角色
         UserRoleEnum userRole = UserRoleEnum.getEnumByValue(loginUser.getUserRole());
-        ThrowUtils.throwException(userRole == null || userRole.getLevel() < mustRole.getLevel(), ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(userRole == null || userRole.getLevel() < mustRole.getLevel(), ErrorCode.NO_AUTH_ERROR);
 
         return joinPoint.proceed();
     }
