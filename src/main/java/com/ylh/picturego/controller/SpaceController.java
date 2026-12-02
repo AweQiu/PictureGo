@@ -16,7 +16,7 @@ import com.ylh.picturego.model.dto.space.SpaceUpdateRequest;
 import com.ylh.picturego.model.entity.Space;
 import com.ylh.picturego.model.entity.User;
 import com.ylh.picturego.model.enums.SpaceLevelEnum;
-import com.ylh.picturego.model.vo.SpaceLevel;
+import com.ylh.picturego.model.dto.space.SpaceLevel;
 import com.ylh.picturego.model.vo.SpaceVO;
 import com.ylh.picturego.service.SpaceService;
 import com.ylh.picturego.service.UserService;

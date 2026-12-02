@@ -1,4 +1,4 @@
-package com.ylh.picturego.model.vo;
+package com.ylh.picturego.model.dto.space;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

@@ -12,12 +12,16 @@ import com.ylh.picturego.exception.ThrowUtils;
 import com.ylh.picturego.model.dto.space.SpaceAddRequest;
 import com.ylh.picturego.model.dto.space.SpaceQueryRequest;
 import com.ylh.picturego.model.entity.Space;
+import com.ylh.picturego.model.entity.SpaceUser;
 import com.ylh.picturego.model.entity.User;
 import com.ylh.picturego.model.enums.SpaceLevelEnum;
+import com.ylh.picturego.model.enums.SpaceRoleEnum;
+import com.ylh.picturego.model.enums.SpaceTypeEnum;
 import com.ylh.picturego.model.vo.SpaceVO;
 import com.ylh.picturego.model.vo.UserVO;
 import com.ylh.picturego.service.SpaceService;
 import com.ylh.picturego.mapper.SpaceMapper;
+import com.ylh.picturego.service.SpaceUserService;
 import com.ylh.picturego.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +48,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
     private UserService userService;
 
     @Resource
+    private SpaceUserService spaceUserService;
+
+    @Resource
     private TransactionTemplate transactionTemplate;
 
     Map<Long, Object> lockMap = new ConcurrentHashMap<>();
@@ -55,12 +62,16 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         String spaceName = space.getSpaceName();
         Integer spaceLevel = space.getSpaceLevel();
         SpaceLevelEnum spaceLevelEnum = SpaceLevelEnum.getEnumByValue(spaceLevel);
+        Integer spaceType = space.getSpaceType();
+        SpaceTypeEnum spaceTypeEnum = SpaceTypeEnum.getEnumByValue(spaceType);
         // 创建时校验
         if (isAdd) {
             ThrowUtils.throwIf(StrUtil.isBlank(spaceName), ErrorCode.PARAMS_ERROR, "空间名称不能为空");
             ThrowUtils.throwIf(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
             ThrowUtils.throwIf(spaceLevel == null, ErrorCode.PARAMS_ERROR, "空间等级不能为空");
             ThrowUtils.throwIf(spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
+            ThrowUtils.throwIf(spaceType == null, ErrorCode.PARAMS_ERROR, "空间类型不能为空");
+            ThrowUtils.throwIf(spaceTypeEnum == null, ErrorCode.PARAMS_ERROR, "空间类型不存在");
         }
         // 更新时校验
         else {
@@ -69,6 +80,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
                 ThrowUtils.throwIf(spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称不能超过30个字符");
             }
             ThrowUtils.throwIf(spaceLevel != null && spaceLevelEnum == null, ErrorCode.PARAMS_ERROR, "空间级别不存在");
+            ThrowUtils.throwIf(spaceType != null && spaceTypeEnum == null, ErrorCode.PARAMS_ERROR, "空间类型不存在");
         }
     }
 
@@ -84,6 +96,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         if (ObjUtil.isNull(space.getSpaceLevel())) {
             space.setSpaceLevel(SpaceLevelEnum.COMMON.getValue());
         }
+        if (ObjUtil.isNull(space.getSpaceType())) {
+            space.setSpaceType(SpaceTypeEnum.PRIVATE.getValue());
+        }
         fillSpaceByLevel(space);
         // 校验
         validSpace(space, true);
@@ -95,19 +110,29 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
                 !userService.isAdmin(loginUser),
                 ErrorCode.NO_AUTH_ERROR, "无权限创建指定级别空间"
         );
-        // 一个用户只能创建一个私有空间
+        // 一个用户只能创建一个私有空间和一个团队空间
         Object lock = lockMap.computeIfAbsent(userId, key -> new Object());
         synchronized (lock) {
             Long newSpaceId = transactionTemplate.execute(status -> {
                 try {
-                    // 判断是否已存在私有空间
+                    // 判断是否已存在空间
                     boolean exists = this.lambdaQuery()
                             .eq(Space::getUserId, userId)
+                            .eq(Space::getSpaceType, space.getSpaceType())
                             .exists();
                     // 如果已有私有空间，则不允许创建
-                    ThrowUtils.throwIf(exists, ErrorCode.OPERATION_ERROR, "仅能创建一个私有空间");
+                    ThrowUtils.throwIf(exists, ErrorCode.OPERATION_ERROR, "仅能创建一个私有或团队空间");
                     // 创建私有空间
                     ThrowUtils.throwIf(!this.save(space), ErrorCode.OPERATION_ERROR, "创建空间失败");
+                    // 如果是团队空间，则将创建者作为管理员
+                    if (space.getSpaceType() == SpaceTypeEnum.TEAM.getValue()) {
+                        SpaceUser spaceUser = SpaceUser.builder()
+                                .spaceId(space.getId())
+                                .userId(userId)
+                                .spaceRole(SpaceRoleEnum.ADMIN.getValue())
+                                .build();
+                        ThrowUtils.throwIf(!spaceUserService.save(spaceUser), ErrorCode.OPERATION_ERROR, "创建团队空间管理员失败");
+                    }
                 }finally {
                     lockMap.remove(userId);
                 }
@@ -169,14 +194,15 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         Long userId = spaceQueryRequest.getUserId();
         String spaceName = spaceQueryRequest.getSpaceName();
         Integer spaceLevel = spaceQueryRequest.getSpaceLevel();
+        Integer spaceType = spaceQueryRequest.getSpaceType();
         String sortField = spaceQueryRequest.getSortField();
         String sortOrder = spaceQueryRequest.getSortOrder();
         // 拼接查询条件
         queryWrapper.eq(ObjUtil.isNotNull(id), "id", id)
                 .eq(ObjUtil.isNotNull(userId), "userId", userId)
                 .like(StrUtil.isNotBlank(spaceName), "spaceName", spaceName)
-                .eq(ObjUtil.isNotNull(spaceLevel), "spaceLevel", spaceLevel);
-
+                .eq(ObjUtil.isNotNull(spaceLevel), "spaceLevel", spaceLevel)
+                .eq(ObjUtil.isNotNull(spaceType), "spaceType", spaceType);
         // 排序
         queryWrapper.orderBy(StrUtil.isNotEmpty(sortField), sortOrder.equals("asc"), sortField);
         return queryWrapper;
