@@ -12,6 +12,7 @@ import com.ylh.picturego.common.EncryptUtil;
 import com.ylh.picturego.constant.UserConstant;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
+import com.ylh.picturego.manager.auth.StpKit;
 import com.ylh.picturego.model.dto.user.UserAddRequest;
 import com.ylh.picturego.model.dto.user.UserLoginRequest;
 import com.ylh.picturego.model.dto.user.UserQueryRequest;
@@ -83,6 +84,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         ThrowUtils.throwIf(user == null, ErrorCode.PARAMS_ERROR, "用户不存在或账号或密码错误");
         // 保存登录态
         request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, user);
+        // 保存登陆态到Sa-Token
+        StpKit.SPACE.login(user.getId());
+        StpKit.SPACE.getSession().set(UserConstant.USER_LOGIN_STATE, user);
         return LoginUserVO.objToLoginVO(user);
     }
 

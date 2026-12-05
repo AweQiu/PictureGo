@@ -19,6 +19,9 @@ import com.ylh.picturego.exception.BusinessException;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
 import com.ylh.picturego.manager.CosManager;
+import com.ylh.picturego.manager.auth.SpaceUserAuthManager;
+import com.ylh.picturego.manager.auth.StpKit;
+import com.ylh.picturego.manager.auth.model.SpaceUserPermissionConstant;
 import com.ylh.picturego.manager.cache.MultiLevelCache;
 import com.ylh.picturego.manager.upload.FilePictureUpload;
 import com.ylh.picturego.manager.upload.PictureUploadTemplate;
@@ -86,6 +89,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
 
     @Resource
     private CosManager cosManager;
+
+    @Resource
+    private SpaceUserAuthManager spaceUserAuthManager;
 
     @Resource
     private TransactionTemplate transactionTemplate;
@@ -243,8 +249,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 存在性校验
         Picture oldPicture = this.getById(pictureId);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
-        // 空间权限校验
-        this.checkPictureAuth(oldPicture, loginUser);
+//        // 空间权限校验
+//        this.checkPictureAuth(oldPicture, loginUser); // 已经使用注解鉴权
         // 开启事务
         transactionTemplate.execute(status -> {
             // 操作数据库
@@ -285,8 +291,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         long id = pictureEditRequest.getId();
         Picture oldPicture = this.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
-        // 空间权限校验
-        this.checkPictureAuth(oldPicture, loginUser);
+//        // 空间权限校验
+//        this.checkPictureAuth(oldPicture, loginUser); // 已经使用注解鉴权
         // 补充审核参数
         this.fillReviewParams(picture, loginUser);
         // 操作数据库
@@ -376,17 +382,27 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         // 空间权限校验
         Long spaceId = picture.getSpaceId();
+        Space space = null;
         if (spaceId != null) {
-            // 私有空间图片，必须登录且是空间主人
-            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
-            this.checkPictureAuth(picture, loginUser);
+            // 必须有查阅权限
+            boolean hasPermission = StpKit.SPACE.hasPermission(SpaceUserPermissionConstant.PICTURE_VIEW);
+            ThrowUtils.throwIf(!hasPermission, ErrorCode.NO_AUTH_ERROR, "无空间权限");
+//            // 私有空间图片，必须登录且是空间主人
+//            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+//            this.checkPictureAuth(picture, loginUser); // 已经使用注解鉴权
+            space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         }
         // 只返回审核通过的图片
         ThrowUtils.throwIf(
                 picture.getReviewStatus() != PictureReviewStatusEnum.PASS.getValue(),
                 ErrorCode.OPERATION_ERROR, "图片审核未通过");
+        // 获取权限列表
+        List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
+        PictureVO pictureVO = this.getPictureVO(picture);
+        pictureVO.setPermissionList(permissionList);
         // 获取图片VO
-        return this.getPictureVO(picture);
+        return pictureVO;
     }
 
     @Override
@@ -396,7 +412,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 查询数据库
         return this.page(
                 new Page<>(pictureQueryRequest.getCurrent(), pictureQueryRequest.getPageSize()),
-                this.getQueryWrapper(pictureQueryRequest));
+                this.getQueryWrapper(pictureQueryRequest)
+        );
     }
 
     @Override
@@ -447,11 +464,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             pictureQueryRequest.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
             pictureQueryRequest.setIsPublic(true);
         } else {
-            // 私有空间
-            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
-            Space space = spaceService.getById(spaceId);
-            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            ThrowUtils.throwIf(!loginUser.getId().equals(space.getUserId()), ErrorCode.NO_AUTH_ERROR, "无空间权限");
+//            // 私有空间
+//            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+//            Space space = spaceService.getById(spaceId);
+//            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+//            ThrowUtils.throwIf(!loginUser.getId().equals(space.getUserId()), ErrorCode.NO_AUTH_ERROR, "无空间权限");
+            // 必须有查阅权限
+            boolean hasPermission = StpKit.SPACE.hasPermission(SpaceUserPermissionConstant.PICTURE_VIEW);
+            ThrowUtils.throwIf(!hasPermission, ErrorCode.NO_AUTH_ERROR, "无空间权限");
             pictureQueryRequest.setIsPublic(false);
         }
     }
@@ -466,7 +486,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 查询数据库
         Page<Picture> picturePage = this.page(
                 new Page<>(pictureQueryRequest.getCurrent(), pictureQueryRequest.getPageSize()),
-                this.getQueryWrapper(pictureQueryRequest));
+                this.getQueryWrapper(pictureQueryRequest)
+        );
         // 获取封装类
         return this.getPictureVOPage(picturePage);
     }
@@ -703,8 +724,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         Picture picture = this.getPictureById(pictureId);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         // 调用图片搜索接口
-        List<ImageSearchResult> resultList = ImageSearchApiFacade.searchImage(picture.getUrl());
-        return resultList;
+        return ImageSearchApiFacade.searchImage(picture.getUrl());
     }
 
     @Override
@@ -794,7 +814,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         Picture picture = this.getPictureById(pictureId);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         // 权限校验
-        checkPictureAuth(picture, loginUser);
+//        checkPictureAuth(picture, loginUser); // 已经使用注解鉴权
         // 图片地址校验
         String imageUrl = normalizeImageUrl(picture.getUrl());
         ThrowUtils.throwIf(StrUtil.isBlank(imageUrl), ErrorCode.OPERATION_ERROR, "图片地址为空，无法扩图");

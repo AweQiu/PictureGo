@@ -13,6 +13,8 @@ import com.ylh.picturego.common.ResultUtils;
 import com.ylh.picturego.constant.UserConstant;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
+import com.ylh.picturego.manager.auth.annotation.SaSpaceCheckPermission;
+import com.ylh.picturego.manager.auth.model.SpaceUserPermissionConstant;
 import com.ylh.picturego.model.dto.picture.*;
 import com.ylh.picturego.model.entity.Picture;
 import com.ylh.picturego.model.entity.User;
@@ -48,6 +50,7 @@ public class PictureController {
      * @return 图片信息
      */
     @PostMapping("/upload")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_UPLOAD)
     public Result<PictureVO> uploadPicture(
             @RequestPart MultipartFile file,
             PictureUploadRequest pictureUploadRequest,
@@ -64,6 +67,7 @@ public class PictureController {
      * @return 图片信息
      */
     @PostMapping("/upload/url")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_UPLOAD)
     public Result<PictureVO> uploadPictureByUrl(
             @RequestBody PictureUploadRequest pictureUploadRequest,
             HttpServletRequest request
@@ -97,6 +101,7 @@ public class PictureController {
      * @return 是否删除成功
      */
     @PostMapping("/delete")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_DELETE)
     public Result<Boolean> deletePicture(
             @RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request
@@ -132,6 +137,7 @@ public class PictureController {
      * @return 是否编辑成功
      */
     @PostMapping("/edit")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_EDIT)
     public Result<Boolean> editPicture(@RequestBody PictureEditRequest pictureEditRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(pictureEditRequest == null || pictureEditRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
@@ -157,6 +163,7 @@ public class PictureController {
      * @return 图片VO
      */
     @GetMapping("/get/vo")
+//    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_VIEW) // 为未登录的用户也提供访问
     public Result<PictureVO> getPictureVOById(@RequestParam Long id, HttpServletRequest request) {
         User loginUser = userService.getLoginUserOrNull(request);
         return ResultUtils.success(pictureService.getPictureVOById(id, loginUser));
@@ -180,6 +187,7 @@ public class PictureController {
      * @return 图片封装类列表
      */
     @PostMapping("/list/page/vo")
+//    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_VIEW) // 为未登录的用户也提供访问
     public Result<Page<PictureVO>> listPictureVOByPage(
             @RequestBody PictureQueryRequest pictureQueryRequest,
             HttpServletRequest request
@@ -195,6 +203,7 @@ public class PictureController {
      * @return 图片封装类列表
      */
     @PostMapping("/list/page/vo/cache")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_VIEW)
     public Result<Page<PictureVO>> listPictureVOByPageWithCache(
             @RequestBody PictureQueryRequest pictureQueryRequest,
             HttpServletRequest request
@@ -246,6 +255,7 @@ public class PictureController {
      * @return 图片搜索结果
      */
     @PostMapping("/search/color")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_VIEW)
     public Result<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest searchPictureByColorRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(searchPictureByColorRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
@@ -253,12 +263,13 @@ public class PictureController {
     }
 
     /**
-     * 批量编辑图片（管理员）
+     * 批量编辑图片
      * @param pictureEditByBatchRequest 图片批量编辑请求
      * @param request 请求
      * @return 是否编辑成功
      */
     @PostMapping("/edit/batch")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_EDIT)
     public Result<Boolean> editPictureByBatch(@RequestBody PictureEditByBatchRequest pictureEditByBatchRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(pictureEditByBatchRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
@@ -273,6 +284,7 @@ public class PictureController {
      * @return 创建AI扩图任务响应
      */
     @PostMapping("/out_painting/create_task")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.PICTURE_EDIT)
     public Result<CreateOutPaintingTaskResponse> createPictureOutPaintingTask(@RequestBody CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(
                 createPictureOutPaintingTaskRequest == null ||
