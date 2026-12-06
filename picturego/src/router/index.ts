@@ -47,6 +47,12 @@ const router = createRouter({
               component: () => import('../pages/MySpacePage.vue'),
               meta: { title: '我的空间' },
             },
+            {
+              path: 'team/:id',
+              name: 'teamSpace',
+              component: () => import('../pages/MySpacePage.vue'),
+              meta: { title: '团队空间' },
+            },
           ],
         },
         {

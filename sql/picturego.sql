@@ -11,7 +11,7 @@
  Target Server Version : 80027
  File Encoding         : 65001
 
- Date: 01/11/2026 05:22:59
+ Date: 06/12/2026 14:07:56
 */
 
 SET NAMES utf8mb4;
@@ -38,6 +38,7 @@ CREATE TABLE `picture`  (
   `picHeight` int NULL DEFAULT NULL COMMENT '图片高度',
   `picScale` double NULL DEFAULT NULL COMMENT '宽高比例',
   `picFormat` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '图片格式',
+  `picColor` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '图片主色调',
   `userId` bigint NOT NULL COMMENT '创建用户id',
   `spaceId` bigint NULL DEFAULT NULL COMMENT '空间id（为空表示公共空间）',
   `createTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -51,7 +52,7 @@ CREATE TABLE `picture`  (
   INDEX `idx_tags`(`tags` ASC) USING BTREE COMMENT '基于标签查询',
   INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '基于用户id查询',
   INDEX `idx_spaceId`(`spaceId` ASC) USING BTREE COMMENT '基于空间id查询'
-) ENGINE = InnoDB AUTO_INCREMENT = 2115589320751448066 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '图片表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2125311250522005506 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '图片表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for space
@@ -61,6 +62,7 @@ CREATE TABLE `space`  (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '唯一标识',
   `spaceName` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '空间名称',
   `spaceLevel` int NULL DEFAULT 0 COMMENT '空间级别：0-普通，1-专业版，2-旗舰版',
+  `spaceType` int NOT NULL DEFAULT 0 COMMENT '空间类型：0-私有空间，1-团队空间',
   `maxSize` bigint NULL DEFAULT 0 COMMENT '空间图片最大占用空间',
   `maxCount` bigint NULL DEFAULT 0 COMMENT '空间图片最大数量',
   `totalSize` bigint NULL DEFAULT 0 COMMENT '当前空间图片占用空间',
@@ -73,8 +75,26 @@ CREATE TABLE `space`  (
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_spaceLevel`(`spaceLevel` ASC) USING BTREE COMMENT '提升基于空间级别查询的效率',
   INDEX `idx_spaceName`(`spaceName` ASC) USING BTREE COMMENT '提升基于空间名称的查询效率',
-  INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '提升基于用户的查询效率'
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '空间表' ROW_FORMAT = Dynamic;
+  INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '提升基于用户的查询效率',
+  INDEX `idx_spaceType`(`spaceType` ASC) USING BTREE COMMENT '提升基于空间类型查询的效率'
+) ENGINE = InnoDB AUTO_INCREMENT = 2129457406806065155 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '空间表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Table structure for space_user
+-- ----------------------------
+DROP TABLE IF EXISTS `space_user`;
+CREATE TABLE `space_user`  (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '唯一标识',
+  `spaceId` bigint NOT NULL COMMENT '空间id',
+  `userId` bigint NOT NULL COMMENT '用户id',
+  `spaceRole` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT 'viewer' COMMENT '空间角色：viewer/editor/admin',
+  `createTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updateTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_spaceId_userId`(`spaceId` ASC, `userId` ASC) USING BTREE COMMENT '唯一索引：用户在空间中只能有一个角色',
+  INDEX `idx_spaceId`(`spaceId` ASC) USING BTREE COMMENT '提升按空间查询的性能',
+  INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '提升按用户查询的性能'
+) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for user
@@ -95,6 +115,6 @@ CREATE TABLE `user`  (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_userAccount`(`userAccount` ASC) USING BTREE,
   INDEX `idx_userName`(`userName` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 2114049721503862786 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2116779324131577859 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户表' ROW_FORMAT = Dynamic;
 
 SET FOREIGN_KEY_CHECKS = 1;

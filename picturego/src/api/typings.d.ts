@@ -273,6 +273,7 @@ interface Space {
   id: string
   spaceName: string
   spaceLevel: number
+  spaceType: number
   maxSize: number
   maxCount: number
   totalSize: number
@@ -289,6 +290,7 @@ interface SpaceVO {
   id: string
   spaceName: string
   spaceLevel: number
+  spaceType: number
   maxSize: number
   maxCount: number
   totalSize: number
@@ -298,6 +300,7 @@ interface SpaceVO {
   editTime: string
   updateTime: string
   userVO: UserVO
+  permissionList: string[]
 }
 
 /** 空间级别说明 */
@@ -311,8 +314,34 @@ interface SpaceLevel {
 interface SpaceAddRequest {
   spaceName?: string
   spaceLevel?: number
+  spaceType?: number
   /** 管理员为指定用户创建空间时携带 */
   userId?: number | string
+}
+
+type SpaceRole = 'viewer' | 'editor' | 'admin'
+
+interface SpaceUserVO {
+  id: string
+  spaceId: string
+  userId: string
+  spaceRole: SpaceRole
+  createTime: string
+  updateTime: string
+  user: UserVO
+  space: SpaceVO
+}
+
+interface SpaceUserQueryRequest {
+  id?: number | string
+  spaceId?: number | string
+  userId?: number | string
+  spaceRole?: SpaceRole
+}
+
+interface SpaceUserEditRequest {
+  id: number | string
+  spaceRole: Exclude<SpaceRole, 'admin'>
 }
 
 interface SpaceEditRequest {
@@ -337,6 +366,7 @@ interface SpaceQueryRequest {
   userId?: number | string
   spaceName?: string
   spaceLevel?: number
+  spaceType?: number
 }
 
 interface SpaceAnalyzeRequest {

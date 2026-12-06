@@ -15,6 +15,7 @@ import {
   reviewPicture,
   uploadPicture,
 } from '../api/picture'
+import { getSpaceVOById } from '../api/space'
 import PictureEditModal from '../components/PictureEditModal.vue'
 import PictureEditorModal from '../components/PictureEditorModal.vue'
 import UserAvatar from '../components/UserAvatar.vue'
@@ -28,23 +29,40 @@ const userStore = useUserStore()
 
 const pictureId = String(route.params.id ?? '')
 const picture = ref<PictureVO | null>(null)
+const pictureSpace = ref<SpaceVO | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
 
 const canManage = computed(() => userStore.isAdmin)
 
-/** 管理员或图片作者本人可编辑、重传和删除（与后端权限一致） */
-const canOperate = computed(
-  () =>
+function canOperatePicture(permission: 'picture:edit' | 'picture:delete') {
+  if (pictureSpace.value?.spaceType === 1) {
+    return (pictureSpace.value.permissionList ?? []).includes(permission)
+  }
+  if (picture.value?.spaceId && !pictureSpace.value) return false
+  return (
     canManage.value ||
-    (!!picture.value && picture.value.userId === userStore.loginUser?.id),
-)
+    (!!picture.value && picture.value.userId === userStore.loginUser?.id)
+  )
+}
+
+const canEditPicture = computed(() => canOperatePicture('picture:edit'))
+const canDeletePicture = computed(() => canOperatePicture('picture:delete'))
 
 async function fetchDetail() {
   loading.value = true
   loadFailed.value = false
+  pictureSpace.value = null
   try {
-    picture.value = await getPictureVOById(pictureId)
+    const detail = await getPictureVOById(pictureId)
+    picture.value = detail
+    if (detail.spaceId) {
+      try {
+        pictureSpace.value = await getSpaceVOById(detail.spaceId)
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : '加载空间权限失败')
+      }
+    }
   } catch (error) {
     loadFailed.value = true
     message.error(error instanceof Error ? error.message : '加载图片详情失败')
@@ -287,7 +305,7 @@ onMounted(() => {
             <template #icon><AuditOutlined /></template>
             审核
           </a-button>
-          <template v-if="canOperate">
+          <template v-if="canEditPicture">
             <a-button @click="editVisible = true">
               <template #icon><EditOutlined /></template>
               编辑信息
@@ -296,18 +314,19 @@ onMounted(() => {
               <template #icon><EditOutlined /></template>
               编辑图片
             </a-button>
-            <a-popconfirm
-              title="确定删除该图片吗？"
-              ok-text="确定"
-              cancel-text="取消"
-              @confirm="handleDelete"
-            >
-              <a-button danger :loading="deleteLoading">
-                <template #icon><DeleteOutlined /></template>
-                删除
-              </a-button>
-            </a-popconfirm>
           </template>
+          <a-popconfirm
+            v-if="canDeletePicture"
+            title="确定删除该图片吗？"
+            ok-text="确定"
+            cancel-text="取消"
+            @confirm="handleDelete"
+          >
+            <a-button danger :loading="deleteLoading">
+              <template #icon><DeleteOutlined /></template>
+              删除
+            </a-button>
+          </a-popconfirm>
         </div>
       </section>
     </div>

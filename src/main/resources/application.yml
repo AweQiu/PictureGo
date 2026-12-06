@@ -16,9 +16,10 @@ spring:
   data:
     redis:
       database: 0
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
       timeout: 5000
+      password: ${REDIS_PASSWORD}
   # Session 配置
   session:
     timeout: 30d # 30天过期

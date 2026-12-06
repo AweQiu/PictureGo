@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import {
   BarChartOutlined,
   DeleteOutlined,
   DownOutlined,
   EditOutlined,
+  HomeOutlined,
   SearchOutlined,
+  TeamOutlined,
 } from '@ant-design/icons-vue'
 import {
   deletePicture,
@@ -18,12 +20,15 @@ import {
 import PictureEditModal from '../components/PictureEditModal.vue'
 import SpaceAnalyzePanel from '../components/SpaceAnalyzePanel.vue'
 import SpaceEditModal from '../components/SpaceEditModal.vue'
+import TeamMemberPanel from '../components/TeamMemberPanel.vue'
 import { getSpaceVOById, listSpaceLevel, listSpaceVOByPage } from '../api/space'
 import { useUserStore } from '../store/user'
 import { formatFileSize } from '../utils/format'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const refreshTeamSpaces = inject<() => Promise<void>>('refreshTeamSpaces')
 
 // ---------- 空间信息 ----------
 const space = ref<SpaceVO | null>(null)
@@ -31,6 +36,23 @@ const spaceLoading = ref(false)
 const analyzeVisible = ref(false)
 const spaceEditVisible = ref(false)
 const levelList = ref<SpaceLevel[]>([])
+const memberMode = ref(false)
+const isTeamSpace = computed(() => route.name === 'teamSpace')
+const canManageMembers = computed(
+  () =>
+    isTeamSpace.value &&
+    (space.value?.permissionList ?? []).includes('spaceUser:manage'),
+)
+const canEditPictures = computed(
+  () =>
+    !isTeamSpace.value ||
+    (space.value?.permissionList ?? []).includes('picture:edit'),
+)
+const canDeletePictures = computed(
+  () =>
+    !isTeamSpace.value ||
+    (space.value?.permissionList ?? []).includes('picture:delete'),
+)
 
 const levelText = computed(() => {
   if (!space.value) return ''
@@ -51,17 +73,36 @@ async function fetchMySpace() {
   const userId = userStore.loginUser?.id
   if (!userId) return
   spaceLoading.value = true
+  space.value = null
   try {
-    const page = await listSpaceVOByPage({ userId, current: 1, pageSize: 1 })
-    const own = page.records?.[0]
-    if (!own) {
-      space.value = null
+    if (isTeamSpace.value) {
+      const spaceId = route.params.id
+      if (typeof spaceId !== 'string') return
+      const teamSpace = await getSpaceVOById(spaceId)
+      if (teamSpace.spaceType !== 1) {
+        throw new Error('目标空间不是团队空间')
+      }
+      space.value = teamSpace
       return
     }
+    const page = await listSpaceVOByPage({
+      userId,
+      spaceType: 0,
+      current: 1,
+      pageSize: 1,
+    })
+    const own = page.records?.[0]
+    if (!own) return
     // 通过 /space/get/vo 获取空间完整信息
     space.value = await getSpaceVOById(own.id)
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '获取私人空间失败')
+    message.error(
+      error instanceof Error
+        ? error.message
+        : isTeamSpace.value
+          ? '获取团队空间失败'
+          : '获取私人空间失败',
+    )
   } finally {
     spaceLoading.value = false
   }
@@ -185,6 +226,9 @@ function handleSpaceSaved(spaceName: string) {
   if (space.value) {
     space.value = { ...space.value, spaceName }
   }
+  if (isTeamSpace.value) {
+    void refreshTeamSpaces?.()
+  }
 }
 
 // ---------- 批量编辑 ----------
@@ -276,11 +320,18 @@ function confirmDelete(picture: PictureVO) {
   })
 }
 
-onMounted(async () => {
-  fetchLevels()
-  fetchTagCategory()
+async function initializeSpace() {
+  memberMode.value = false
   await fetchMySpace()
   fetchPictures()
+}
+
+watch(() => route.fullPath, initializeSpace)
+
+onMounted(() => {
+  fetchLevels()
+  fetchTagCategory()
+  initializeSpace()
 })
 </script>
 
@@ -291,15 +342,27 @@ onMounted(async () => {
         <div class="space-title">
           <span class="space-name">{{ space.spaceName || '我的空间' }}</span>
           <a-tag v-if="levelText" color="blue">{{ levelText }}</a-tag>
+          <a-tag v-if="isTeamSpace" color="cyan">团队空间</a-tag>
         </div>
         <a-space>
           <a-button @click="analyzeVisible = true">
             <template #icon><BarChartOutlined /></template>
             详情
           </a-button>
-          <a-button type="primary" @click="spaceEditVisible = true">
+          <a-button
+            v-if="!isTeamSpace || canManageMembers"
+            type="primary"
+            @click="spaceEditVisible = true"
+          >
             <template #icon><EditOutlined /></template>
             编辑空间
+          </a-button>
+          <a-button v-if="canManageMembers" @click="memberMode = !memberMode">
+            <template #icon>
+              <HomeOutlined v-if="memberMode" />
+              <TeamOutlined v-else />
+            </template>
+            {{ memberMode ? '返回主页' : '成员管理' }}
           </a-button>
         </a-space>
       </div>
@@ -320,25 +383,37 @@ onMounted(async () => {
     </a-card>
 
     <a-card v-if="space" :bordered="false" class="picture-card">
-      <a-form layout="vertical" class="query-form">
-        <div class="query-primary-row">
-          <a-form-item label="名称 / 简介" class="query-name">
-            <a-input
-              v-model:value="queryForm.searchText"
-              placeholder="输入名称或简介关键词"
-              allow-clear
-              @press-enter="handleSearch"
-            >
-              <template #prefix>
-                <SearchOutlined />
-              </template>
-            </a-input>
-          </a-form-item>
-          <div class="query-primary-actions">
-            <a-button type="primary" @click="handleSearch">搜索</a-button>
-            <a-button :disabled="pictureList.length === 0" @click="openBatchEdit">批量编辑</a-button>
+      <TeamMemberPanel
+        v-if="isTeamSpace && memberMode"
+        :key="space.id"
+        :space-id="space.id"
+      />
+      <template v-else>
+        <a-form layout="vertical" class="query-form">
+          <div class="query-primary-row">
+            <a-form-item label="名称 / 简介" class="query-name">
+              <a-input
+                v-model:value="queryForm.searchText"
+                placeholder="输入名称或简介关键词"
+                allow-clear
+                @press-enter="handleSearch"
+              >
+                <template #prefix>
+                  <SearchOutlined />
+                </template>
+              </a-input>
+            </a-form-item>
+            <div class="query-primary-actions">
+              <a-button type="primary" @click="handleSearch">搜索</a-button>
+              <a-button
+                v-if="canEditPictures"
+                :disabled="pictureList.length === 0"
+                @click="openBatchEdit"
+              >
+                批量编辑
+              </a-button>
+            </div>
           </div>
-        </div>
         <div class="filter-toggle-row">
           <a-button
             class="filter-toggle"
@@ -440,11 +515,18 @@ onMounted(async () => {
                 <template #icon><SearchOutlined /></template>
                 搜图
               </a-button>
-              <a-button type="text" size="small" class="action-btn" @click.stop="openEdit(picture)">
+              <a-button
+                v-if="canEditPictures"
+                type="text"
+                size="small"
+                class="action-btn"
+                @click.stop="openEdit(picture)"
+              >
                 <template #icon><EditOutlined /></template>
                 编辑
               </a-button>
               <a-button
+                v-if="canDeletePictures"
                 type="text"
                 size="small"
                 danger
@@ -460,20 +542,21 @@ onMounted(async () => {
         <a-empty v-else-if="!listLoading" class="picture-empty" description="空间内暂无图片" />
       </a-spin>
 
-      <div v-if="total > 0" class="list-pagination">
-        <a-pagination
-          :current="pagination.current"
-          :page-size="pagination.pageSize"
-          :total="total"
-          show-quick-jumper
-          @change="handlePageChange"
-        />
-      </div>
+        <div v-if="total > 0" class="list-pagination">
+          <a-pagination
+            :current="pagination.current"
+            :page-size="pagination.pageSize"
+            :total="total"
+            show-quick-jumper
+            @change="handlePageChange"
+          />
+        </div>
+      </template>
     </a-card>
 
     <a-card v-else-if="!spaceLoading" :bordered="false" class="space-card">
-      <a-empty description="你还没有私人空间">
-        <a-button type="primary" @click="router.push({ name: 'spaceCreate' })">
+      <a-empty :description="isTeamSpace ? '团队空间不存在或你无权访问' : '你还没有私人空间'">
+        <a-button v-if="!isTeamSpace" type="primary" @click="router.push({ name: 'spaceCreate' })">
           创建空间
         </a-button>
       </a-empty>
