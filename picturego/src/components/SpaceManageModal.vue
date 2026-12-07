@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
-import { getSpaceVOById, listSpaceLevel, updateSpace } from '../api/space'
+import { Modal, message } from 'ant-design-vue'
+import { deleteSpace, getSpaceVOById, listSpaceLevel, updateSpace } from '../api/space'
 import { formatDateTime, formatFileSize } from '../utils/format'
 
 const props = defineProps<{
@@ -12,12 +12,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   saved: [space: SpaceVO]
+  deleted: [space: SpaceVO]
 }>()
 
 const spaceData = ref<SpaceVO | null>(null)
 const levelList = ref<SpaceLevel[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const editing = ref(false)
 const spaceForm = reactive({
   spaceLevel: undefined as number | undefined,
@@ -121,6 +123,32 @@ async function handleSave() {
   }
 }
 
+function confirmDelete() {
+  const space = spaceData.value
+  if (!space || deleting.value) return
+  Modal.confirm({
+    title: `删除${space.spaceType === 1 ? '团队' : '私有'}空间`,
+    content: `确定删除空间「${space.spaceName || '未命名空间'}」吗？删除后不可恢复，请确认已备份重要内容。`,
+    okText: '确认删除',
+    okButtonProps: { danger: true, loading: deleting.value },
+    cancelText: '取消',
+    onOk: async () => {
+      deleting.value = true
+      try {
+        await deleteSpace({ id: space.id })
+        message.success('空间已删除')
+        emit('deleted', space)
+        emit('update:open', false)
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : '删除空间失败')
+        throw error
+      } finally {
+        deleting.value = false
+      }
+    },
+  })
+}
+
 watch(
   () => props.open,
   (visible) => {
@@ -136,7 +164,7 @@ watch(
     :title="editing ? '编辑空间' : '空间详情'"
     width="600px"
     centered
-    :mask-closable="!saving"
+    :mask-closable="!saving && !deleting"
     @cancel="emit('update:open', false)"
   >
     <a-spin :spinning="loading">
@@ -212,8 +240,19 @@ watch(
         <a-button type="primary" :loading="saving" @click="handleSave">保存</a-button>
       </template>
       <template v-else>
-        <a-button @click="emit('update:open', false)">关闭</a-button>
-        <a-button type="primary" :disabled="loading || !spaceData" @click="startEdit">
+        <a-button
+          danger
+          :loading="deleting"
+          :disabled="loading || saving || !spaceData"
+          @click="confirmDelete"
+        >
+          删除空间
+        </a-button>
+        <a-button
+          type="primary"
+          :disabled="loading || deleting || !spaceData"
+          @click="startEdit"
+        >
           编辑空间
         </a-button>
       </template>

@@ -40,7 +40,12 @@ const pagination = reactive({
 
 /** 用户 ID -> 编辑时间（UserVO 不含 updateTime，按需从 /user/get 取） */
 const updateTimeMap = reactive<Record<string, string>>({})
-const spaceMap = reactive<Record<string, SpaceVO | null>>({})
+interface UserSpaces {
+  privateSpace: SpaceVO | null
+  teamSpace: SpaceVO | null
+}
+
+const spaceMap = reactive<Record<string, UserSpaces>>({})
 
 async function resolveUpdateTimes(records: UserVO[]) {
   await Promise.all(
@@ -61,10 +66,14 @@ async function resolveSpaces(records: UserVO[]) {
     records.map(async (record) => {
       if (record.id in spaceMap) return
       try {
-        const page = await listSpaceVOByPage({ userId: record.id, current: 1, pageSize: 1 })
-        spaceMap[record.id] = page.records?.[0] ?? null
+        const page = await listSpaceVOByPage({ userId: record.id, current: 1, pageSize: 2 })
+        const spaces = page.records ?? []
+        spaceMap[record.id] = {
+          privateSpace: spaces.find((space) => space.spaceType === 0) ?? null,
+          teamSpace: spaces.find((space) => space.spaceType === 1) ?? null,
+        }
       } catch {
-        spaceMap[record.id] = null
+        spaceMap[record.id] = { privateSpace: null, teamSpace: null }
       }
     }),
   )
@@ -139,20 +148,34 @@ function openDetail(record: UserVO) {
   detailVisible.value = true
 }
 
-// ---------- 空间详情 / 编辑 ----------
+// ---------- 空间详情 / 编辑 / 删除 ----------
 const spaceDetailVisible = ref(false)
 const selectedSpace = ref<SpaceVO | null>(null)
 
-function openSpaceDetail(record: UserVO) {
-  const space = spaceMap[record.id]
+function openSpaceDetail(record: UserVO, spaceType: 0 | 1) {
+  const spaces = spaceMap[record.id]
+  const space = spaceType === 0 ? spaces?.privateSpace : spaces?.teamSpace
   if (!space) return
   selectedSpace.value = space
   spaceDetailVisible.value = true
 }
 
 function handleSpaceSaved(space: SpaceVO) {
-  spaceMap[space.userId] = space
+  const spaces = spaceMap[space.userId]
+  if (spaces) {
+    if (space.spaceType === 0) spaces.privateSpace = space
+    else spaces.teamSpace = space
+  }
   selectedSpace.value = space
+}
+
+function handleSpaceDeleted(space: SpaceVO) {
+  const spaces = spaceMap[space.userId]
+  if (spaces) {
+    if (space.spaceType === 0) spaces.privateSpace = null
+    else spaces.teamSpace = null
+  }
+  selectedSpace.value = null
 }
 
 // ---------- 新增 / 编辑 ----------
@@ -345,17 +368,24 @@ async function handleDelete(record: UserVO) {
           <span>{{ formatDateTime(updateTimeMap[record.id]) }}</span>
         </template>
         <template v-else-if="column.key === 'space'">
-          <a-button
-            v-if="spaceMap[record.id]"
-            type="link"
-            size="small"
-            class="space-link"
-            @click="openSpaceDetail(record)"
-          >
-            {{ spaceMap[record.id]!.spaceName || '未命名空间' }}
-          </a-button>
-          <span v-else-if="record.id in spaceMap" class="space-empty">未创建</span>
-          <span v-else class="space-empty">加载中...</span>
+          <a-space :size="0">
+            <a-button
+              type="link"
+              size="small"
+              :disabled="!spaceMap[record.id]?.privateSpace"
+              @click="openSpaceDetail(record, 0)"
+            >
+              私有
+            </a-button>
+            <a-button
+              type="link"
+              size="small"
+              :disabled="!spaceMap[record.id]?.teamSpace"
+              @click="openSpaceDetail(record, 1)"
+            >
+              团队
+            </a-button>
+          </a-space>
         </template>
         <template v-else-if="column.key === 'action'">
           <a-space :size="0">
@@ -471,6 +501,7 @@ async function handleDelete(record: UserVO) {
     v-model:open="spaceDetailVisible"
     :space="selectedSpace"
     @saved="handleSpaceSaved"
+    @deleted="handleSpaceDeleted"
   />
 </template>
 
@@ -496,18 +527,6 @@ async function handleDelete(record: UserVO) {
 
 .toolbar-add {
   margin-left: auto;
-}
-
-.space-link {
-  max-width: 100%;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.space-empty {
-  color: #8c8c8c;
 }
 
 .detail-body {
