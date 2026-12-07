@@ -144,8 +144,8 @@
         <!-- 分库分表 -->
         <dependency>
             <groupId>org.apache.shardingsphere</groupId>
-            <artifactId>shardingsphere-jdbc-core-spring-boot-starter</artifactId>
-            <version>5.2.0</version>
+            <artifactId>shardingsphere-jdbc</artifactId>
+            <version>5.5.1</version>
         </dependency>
 
     </dependencies>

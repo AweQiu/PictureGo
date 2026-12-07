@@ -8,10 +8,8 @@ spring:
       max-file-size: 10MB
   # 数据库配置
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/picturego
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:sharding.yaml?placeholder-type=environment
   # Redis配置
   data:
     redis:
@@ -43,6 +41,7 @@ mybatis-plus:
       logic-delete-field: is_delete  #逻辑删除字段名
       logic-delete-value: 1  #逻辑删除值
       logic-not-delete-value: 0  #逻辑不删除值
+    enable-sql-runner: true
 
 # 对象存储配置
 cos:
