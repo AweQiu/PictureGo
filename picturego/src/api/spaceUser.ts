@@ -1,5 +1,9 @@
 import request from './request'
 
+export function addSpaceUser(data: SpaceUserAddRequest) {
+  return request.post<unknown, number | string>('/spaceUser/add', data)
+}
+
 export function listMyTeamSpace() {
   return request.post<unknown, SpaceUserVO[]>('/spaceUser/list/my')
 }

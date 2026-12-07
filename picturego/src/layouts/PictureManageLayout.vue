@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { computed, h, onMounted, provide, ref } from 'vue'
+import { computed, h, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message, type MenuProps } from 'ant-design-vue'
-import {
-  DatabaseOutlined,
-  PictureOutlined,
-  PlusOutlined,
-  TeamOutlined,
-} from '@ant-design/icons-vue'
-import { addSpace } from '../api/space'
+import { Card, message, type MenuProps } from 'ant-design-vue'
+import { DatabaseOutlined, PictureOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { addSpace, listSpaceVOByPage } from '../api/space'
 import { listMyTeamSpace } from '../api/spaceUser'
 import { useUserStore } from '../store/user'
 
 type MenuItem = NonNullable<NonNullable<MenuProps['items']>[number]>
+type SpaceKind = 'private' | 'team'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
+const privateSpace = ref<SpaceVO | null>(null)
 const teamList = ref<SpaceUserVO[]>([])
 const teamLoading = ref(false)
 const teamCreating = ref(false)
@@ -37,16 +34,48 @@ const hasOwnTeam = computed(() =>
   ),
 )
 
+function renderSpaceCard(name: string, kind: SpaceKind, role?: SpaceUserVO['spaceRole']) {
+  const roleName = kind === 'team' && role ? spaceRoleNames[role] : ''
+  return h(
+    Card,
+    {
+      class: `space-menu-card space-menu-card--${kind}`,
+      size: 'small',
+      bordered: true,
+    },
+    {
+      title: () => h('span', { class: 'space-card-name', title: name }, name),
+      default: () =>
+        h('div', { class: 'space-card-meta' }, [
+          h(
+            'span',
+            { class: `space-type-tag space-type-tag--${kind}` },
+            kind === 'private' ? '私人' : '团队',
+          ),
+          h('span', { class: 'space-card-role' }, roleName),
+        ]),
+    },
+  )
+}
+
 const menuItems = computed(() => {
-  const teamChildren: MenuItem[] = joinedTeams.value.map((item) => ({
-    key: `team:${item.spaceId}`,
-    label: `${item.space.spaceName}（${spaceRoleNames[item.spaceRole]}）`,
-  }))
+  const spaceChildren: MenuItem[] = [
+    {
+      key: 'mySpace',
+      class: 'space-menu-entry',
+      label: renderSpaceCard(privateSpace.value?.spaceName || '我的空间', 'private'),
+    },
+    ...joinedTeams.value.map((item) => ({
+      key: `team:${item.spaceId}`,
+      class: 'space-menu-entry',
+      label: renderSpaceCard(item.space.spaceName || '团队空间', 'team', item.spaceRole),
+    })),
+  ]
   if (teamLoading.value) {
-    teamChildren.push({ key: 'teamLoading', label: '团队加载中...', disabled: true })
+    spaceChildren.push({ key: 'teamLoading', label: '团队加载中...', disabled: true })
   }
   if (!hasOwnTeam.value) {
-    teamChildren.push({
+    spaceChildren.push({
       key: 'createTeam',
       label: teamCreating.value ? '创建中...' : '创建团队',
       icon: () => h(PlusOutlined),
@@ -55,12 +84,11 @@ const menuItems = computed(() => {
   }
   return [
     { key: 'picturePublic', label: '公共图库', icon: () => h(PictureOutlined) },
-    { key: 'mySpace', label: '我的空间', icon: () => h(DatabaseOutlined) },
     {
-      key: 'myTeam',
-      label: '我的团队',
-      icon: () => h(TeamOutlined),
-      children: teamChildren,
+      key: 'mySpaces',
+      label: '我的空间',
+      icon: () => h(DatabaseOutlined),
+      children: spaceChildren,
     },
   ]
 })
@@ -69,7 +97,40 @@ const selectedKeys = computed(() => {
   if (route.name === 'teamSpace') return [`team:${String(route.params.id)}`]
   return [route.name === 'mySpace' ? 'mySpace' : 'picturePublic']
 })
-const openKeys = ref<string[]>(route.name === 'teamSpace' ? ['myTeam'] : [])
+const openKeys = ref<string[]>(
+  route.name === 'mySpace' || route.name === 'teamSpace' ? ['mySpaces'] : [],
+)
+
+watch(
+  () => route.name,
+  (routeName) => {
+    if (
+      (routeName === 'mySpace' || routeName === 'teamSpace') &&
+      !openKeys.value.includes('mySpaces')
+    ) {
+      openKeys.value = [...openKeys.value, 'mySpaces']
+    }
+  },
+)
+
+async function fetchPrivateSpace() {
+  const userId = userStore.loginUser?.id
+  if (!userId) {
+    privateSpace.value = null
+    return
+  }
+  try {
+    const page = await listSpaceVOByPage({
+      userId,
+      spaceType: 0,
+      current: 1,
+      pageSize: 1,
+    })
+    privateSpace.value = page.records?.[0] ?? null
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '加载私人空间失败')
+  }
+}
 
 async function fetchTeams() {
   teamLoading.value = true
@@ -80,6 +141,10 @@ async function fetchTeams() {
   } finally {
     teamLoading.value = false
   }
+}
+
+async function fetchSpaces() {
+  await Promise.all([fetchPrivateSpace(), fetchTeams()])
 }
 
 async function createTeam() {
@@ -111,9 +176,9 @@ function handleMenuClick({ key }: { key: string }) {
   }
 }
 
-provide('refreshTeamSpaces', fetchTeams)
+provide('refreshSpaces', fetchSpaces)
 
-onMounted(fetchTeams)
+onMounted(fetchSpaces)
 </script>
 
 <template>
@@ -129,7 +194,7 @@ onMounted(fetchTeams)
         @click="handleMenuClick"
       />
       <p class="sider-hint">
-        公共图库：管理你发布到公共图库的图片；我的空间：管理私有空间内的图片；我的团队：查看已加入的团队空间。
+        公共图库：管理你发布到公共图库的图片；我的空间：管理你的私人空间和已加入的团队空间。
       </p>
     </aside>
     <section class="manage-main">
@@ -148,8 +213,8 @@ onMounted(fetchTeams)
 .manage-sider {
   position: sticky;
   top: 88px;
-  flex: 0 0 200px;
-  width: 200px;
+  flex: 0 0 240px;
+  width: 240px;
   padding: 8px 8px 12px;
   background: #fff;
   border-radius: 12px;
@@ -164,6 +229,111 @@ onMounted(fetchTeams)
 
 .sider-menu {
   border-inline-end: none;
+}
+
+:deep(.ant-menu-item.space-menu-entry) {
+  height: auto;
+  min-height: 0;
+  margin: 6px 0;
+  padding: 0 !important;
+  line-height: normal;
+  background: transparent;
+}
+
+:deep(.ant-menu-item.space-menu-entry::after) {
+  display: none;
+}
+
+:deep(.ant-menu-item.space-menu-entry:hover),
+:deep(.ant-menu-item.space-menu-entry.ant-menu-item-selected) {
+  background: transparent;
+}
+
+:deep(.ant-menu-item.space-menu-entry .ant-menu-title-content) {
+  width: 100%;
+  margin: 0;
+}
+
+:deep(.space-menu-card) {
+  width: 100%;
+  overflow: hidden;
+  border-color: #e5e6eb;
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+:deep(.space-menu-card--private) {
+  border-left-color: #1677ff;
+}
+
+:deep(.space-menu-card--team) {
+  border-left-color: #08979c;
+}
+
+:deep(.ant-menu-item-selected .space-menu-card--private) {
+  border-color: #1677ff;
+  background: #f0f7ff;
+}
+
+:deep(.ant-menu-item-selected .space-menu-card--team) {
+  border-color: #08979c;
+  background: #f0fffd;
+}
+
+:deep(.space-menu-card > .ant-card-head) {
+  min-height: 36px;
+  padding: 0 10px;
+  background: transparent;
+}
+
+:deep(.space-menu-card > .ant-card-head .ant-card-head-title) {
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+:deep(.space-card-name) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:deep(.space-menu-card > .ant-card-body) {
+  padding: 8px 10px;
+}
+
+:deep(.space-card-meta) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+}
+
+:deep(.space-card-role) {
+  color: #595959;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+:deep(.space-type-tag) {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+:deep(.space-type-tag--private) {
+  color: #1677ff;
+  background: #e6f4ff;
+}
+
+:deep(.space-type-tag--team) {
+  color: #08979c;
+  background: #e6fffb;
 }
 
 .sider-hint {

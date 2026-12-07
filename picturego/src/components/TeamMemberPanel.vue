@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import { UserAddOutlined } from '@ant-design/icons-vue'
-import { deleteSpaceUser, editSpaceUser, listSpaceUser } from '../api/spaceUser'
+import { addSpaceUser, deleteSpaceUser, editSpaceUser, listSpaceUser } from '../api/spaceUser'
 import { formatDateTime } from '../utils/format'
 import UserAvatar from './UserAvatar.vue'
 
@@ -12,6 +12,10 @@ const props = defineProps<{
 
 const memberList = ref<SpaceUserVO[]>([])
 const loading = ref(false)
+const inviteVisible = ref(false)
+const inviteLoading = ref(false)
+const inviteUserId = ref('')
+const inviteError = ref('')
 const editVisible = ref(false)
 const editLoading = ref(false)
 const editingMember = ref<SpaceUserVO | null>(null)
@@ -44,6 +48,38 @@ async function fetchMembers() {
     message.error(error instanceof Error ? error.message : '加载空间成员失败')
   } finally {
     loading.value = false
+  }
+}
+
+function openInvite() {
+  inviteUserId.value = ''
+  inviteError.value = ''
+  inviteVisible.value = true
+}
+
+async function handleInviteSubmit() {
+  if (inviteLoading.value) return
+  const userId = inviteUserId.value.trim()
+  inviteError.value = !userId
+    ? '请输入用户 ID'
+    : /^[1-9]\d*$/.test(userId)
+      ? ''
+      : '请输入有效的用户 ID'
+  if (inviteError.value) return
+  inviteLoading.value = true
+  try {
+    await addSpaceUser({
+      spaceId: props.spaceId,
+      userId,
+      spaceRole: 'viewer',
+    })
+    message.success('邀请成功，用户已以浏览者身份加入团队')
+    inviteVisible.value = false
+    await fetchMembers()
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '邀请用户失败')
+  } finally {
+    inviteLoading.value = false
   }
 }
 
@@ -100,12 +136,10 @@ onMounted(fetchMembers)
       <div class="member-title">空间成员</div>
       <div class="member-subtitle">共 {{ memberList.length }} 名成员</div>
     </div>
-    <a-tooltip title="邀请用户功能暂未开放">
-      <a-button type="primary" disabled>
-        <template #icon><UserAddOutlined /></template>
-        邀请用户
-      </a-button>
-    </a-tooltip>
+    <a-button type="primary" @click="openInvite">
+      <template #icon><UserAddOutlined /></template>
+      邀请用户
+    </a-button>
   </div>
 
   <a-table
@@ -151,6 +185,36 @@ onMounted(fetchMembers)
       <a-empty description="暂无空间成员" />
     </template>
   </a-table>
+
+  <a-modal
+    v-model:open="inviteVisible"
+    title="邀请用户"
+    ok-text="确认邀请"
+    cancel-text="取消"
+    :confirm-loading="inviteLoading"
+    centered
+    @ok="handleInviteSubmit"
+  >
+    <a-form layout="vertical">
+      <a-form-item
+        label="用户 ID"
+        required
+        :validate-status="inviteError ? 'error' : ''"
+        :help="inviteError"
+      >
+        <a-input
+          v-model:value="inviteUserId"
+          placeholder="请输入要邀请的用户 ID"
+          allow-clear
+          @input="inviteError = ''"
+          @press-enter="handleInviteSubmit"
+        />
+      </a-form-item>
+      <a-form-item label="空间角色" extra="用户将以浏览者身份加入当前团队空间，仅可查看图片。">
+        <a-input value="浏览者（viewer）" disabled />
+      </a-form-item>
+    </a-form>
+  </a-modal>
 
   <a-modal
     v-model:open="editVisible"

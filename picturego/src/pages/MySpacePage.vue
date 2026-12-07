@@ -21,14 +21,14 @@ import PictureEditModal from '../components/PictureEditModal.vue'
 import SpaceAnalyzePanel from '../components/SpaceAnalyzePanel.vue'
 import SpaceEditModal from '../components/SpaceEditModal.vue'
 import TeamMemberPanel from '../components/TeamMemberPanel.vue'
-import { getSpaceVOById, listSpaceLevel, listSpaceVOByPage } from '../api/space'
+import { addSpace, getSpaceVOById, listSpaceLevel, listSpaceVOByPage } from '../api/space'
 import { useUserStore } from '../store/user'
 import { formatFileSize } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const refreshTeamSpaces = inject<() => Promise<void>>('refreshTeamSpaces')
+const refreshSpaces = inject<() => Promise<void>>('refreshSpaces')
 
 // ---------- 空间信息 ----------
 const space = ref<SpaceVO | null>(null)
@@ -69,6 +69,19 @@ const countPercent = computed(() => {
   return Math.min(100, Math.round((space.value.totalCount / space.value.maxCount) * 100))
 })
 
+let privateSpaceCreation: Promise<SpaceVO> | null = null
+
+function createPrivateSpace() {
+  if (!privateSpaceCreation) {
+    privateSpaceCreation = addSpace({ spaceType: 0, spaceLevel: 0 })
+      .then((spaceId) => getSpaceVOById(spaceId))
+      .finally(() => {
+        privateSpaceCreation = null
+      })
+  }
+  return privateSpaceCreation
+}
+
 async function fetchMySpace() {
   const userId = userStore.loginUser?.id
   if (!userId) return
@@ -92,9 +105,14 @@ async function fetchMySpace() {
       pageSize: 1,
     })
     const own = page.records?.[0]
-    if (!own) return
-    // 通过 /space/get/vo 获取空间完整信息
-    space.value = await getSpaceVOById(own.id)
+    if (own) {
+      // 通过 /space/get/vo 获取空间完整信息
+      space.value = await getSpaceVOById(own.id)
+      return
+    }
+    space.value = await createPrivateSpace()
+    message.success('私人空间已自动创建')
+    void refreshSpaces?.()
   } catch (error) {
     message.error(
       error instanceof Error
@@ -226,9 +244,7 @@ function handleSpaceSaved(spaceName: string) {
   if (space.value) {
     space.value = { ...space.value, spaceName }
   }
-  if (isTeamSpace.value) {
-    void refreshTeamSpaces?.()
-  }
+  void refreshSpaces?.()
 }
 
 // ---------- 批量编辑 ----------
@@ -555,11 +571,9 @@ onMounted(() => {
     </a-card>
 
     <a-card v-else-if="!spaceLoading" :bordered="false" class="space-card">
-      <a-empty :description="isTeamSpace ? '团队空间不存在或你无权访问' : '你还没有私人空间'">
-        <a-button v-if="!isTeamSpace" type="primary" @click="router.push({ name: 'spaceCreate' })">
-          创建空间
-        </a-button>
-      </a-empty>
+      <a-empty
+        :description="isTeamSpace ? '团队空间不存在或你无权访问' : '私人空间暂时无法使用，请刷新重试'"
+      />
     </a-card>
   </a-spin>
 

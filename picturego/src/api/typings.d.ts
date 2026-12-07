@@ -332,6 +332,12 @@ interface SpaceUserVO {
   space: SpaceVO
 }
 
+interface SpaceUserAddRequest {
+  spaceId?: number | string
+  userId?: number | string
+  spaceRole?: SpaceRole
+}
+
 interface SpaceUserQueryRequest {
   id?: number | string
   spaceId?: number | string

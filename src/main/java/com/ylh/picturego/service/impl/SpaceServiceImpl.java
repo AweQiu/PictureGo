@@ -102,7 +102,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         fillSpaceByLevel(space);
         // 校验
         validSpace(space, true);
-        // 非管理员只能创建普通空间
+        // 非管理员只能创建普通空间（私人空间）
         long userId = loginUser.getId();
         space.setUserId(userId);
         ThrowUtils.throwIf(
