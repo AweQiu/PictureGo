@@ -27,6 +27,7 @@ import com.ylh.picturego.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -56,9 +57,11 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
     @Resource
     private TransactionTemplate transactionTemplate;
 
-    @Resource
-    @Lazy
-    private DynamicShardingManager dynamicShardingManager;
+//    @Resource
+//    @Lazy
+//    private DynamicShardingManager dynamicShardingManager;
+    @Autowired
+    private ObjectProvider<DynamicShardingManager> dynamicShardingManagerProvider;
 
     Map<Long, Object> lockMap = new ConcurrentHashMap<>();
 
@@ -141,7 +144,10 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
                         ThrowUtils.throwIf(!spaceUserService.save(spaceUser), ErrorCode.OPERATION_ERROR, "创建团队空间管理员失败");
                     }
                     // 创建分表（仅为旗舰版团队空间创建）
-                    dynamicShardingManager.createSpacePictureTable(space);
+                    DynamicShardingManager dynamicShardingManager = dynamicShardingManagerProvider.getIfAvailable();
+                    if (dynamicShardingManager != null) {
+                        dynamicShardingManager.createSpacePictureTable(space);
+                    }
                 }finally {
                     lockMap.remove(userId);
                 }

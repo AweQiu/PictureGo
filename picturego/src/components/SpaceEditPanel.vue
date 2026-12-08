@@ -4,12 +4,10 @@ import { message } from 'ant-design-vue'
 import { editSpace } from '../api/space'
 
 const props = defineProps<{
-  open: boolean
   space: SpaceVO | null
 }>()
 
 const emit = defineEmits<{
-  'update:open': [value: boolean]
   saved: [spaceName: string]
 }>()
 
@@ -18,15 +16,11 @@ const form = reactive({
   spaceName: '',
 })
 
-watch(
-  () => props.open,
-  (open) => {
-    if (open) {
-      form.spaceName = props.space?.spaceName ?? ''
-    }
-  },
-  { immediate: true },
-)
+function resetForm() {
+  form.spaceName = props.space?.spaceName ?? ''
+}
+
+watch(() => [props.space?.id, props.space?.spaceName], resetForm, { immediate: true })
 
 async function handleSubmit() {
   const spaceId = props.space?.id
@@ -45,7 +39,6 @@ async function handleSubmit() {
     await editSpace({ id: spaceId, spaceName })
     message.success('空间名称已更新')
     emit('saved', spaceName)
-    emit('update:open', false)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '保存空间信息失败')
   } finally {
@@ -55,39 +48,39 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <a-modal
-    :open="open"
-    title="编辑空间信息"
-    ok-text="保存"
-    cancel-text="取消"
-    width="480px"
-    :confirm-loading="saving"
-    :mask-closable="!saving"
-    centered
-    @ok="handleSubmit"
-    @cancel="emit('update:open', false)"
-  >
-    <a-form layout="vertical">
-      <a-form-item label="空间名称" required>
-        <a-input
-          v-model:value="form.spaceName"
-          placeholder="请输入空间名称"
-          :maxlength="30"
-          show-count
-          allow-clear
-          :disabled="saving"
-          @press-enter="handleSubmit"
-        />
-      </a-form-item>
-      <p class="form-hint">当前仅支持修改空间名称，空间级别与容量额度暂不支持自助调整。</p>
-    </a-form>
-  </a-modal>
+  <a-form layout="vertical" class="space-edit-form" @finish="handleSubmit">
+    <a-form-item label="空间名称" required>
+      <a-input
+        v-model:value="form.spaceName"
+        placeholder="请输入空间名称"
+        :maxlength="30"
+        show-count
+        allow-clear
+        :disabled="saving"
+      />
+    </a-form-item>
+    <p class="form-hint">当前仅支持修改空间名称，空间级别与容量额度暂不支持自助调整。</p>
+    <a-space class="form-actions">
+      <a-button type="primary" html-type="submit" :loading="saving">保存</a-button>
+      <a-button :disabled="saving" @click="resetForm">重置</a-button>
+    </a-space>
+  </a-form>
 </template>
 
 <style scoped>
+.space-edit-form {
+  max-width: 560px;
+  padding-top: 4px;
+}
+
 .form-hint {
-  margin: 0;
+  margin: -8px 0 20px;
   font-size: 12px;
   color: #8c8c8c;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

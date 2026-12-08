@@ -1,0 +1,9 @@
+spring:
+  # 分表数据源配置
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:sharding.yaml?placeholder-type=environment
+
+picture:
+  sharding:
+    enabled: true

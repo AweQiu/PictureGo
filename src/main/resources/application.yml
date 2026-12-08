@@ -2,14 +2,17 @@ spring:
   application:
     name: PictureGo
   profiles:
+    # 激活的配置文件。开启分表则追加 sharding
     active: dev
   servlet:
     multipart:
       max-file-size: 10MB
   # 数据库配置
   datasource:
-    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
-    url: jdbc:shardingsphere:classpath:sharding.yaml?placeholder-type=environment
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/picturego
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   # Redis配置
   data:
     redis:

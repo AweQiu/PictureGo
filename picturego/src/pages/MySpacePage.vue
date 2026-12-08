@@ -2,15 +2,7 @@
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import {
-  BarChartOutlined,
-  DeleteOutlined,
-  DownOutlined,
-  EditOutlined,
-  HomeOutlined,
-  SearchOutlined,
-  TeamOutlined,
-} from '@ant-design/icons-vue'
+import { DeleteOutlined, DownOutlined, EditOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import {
   deletePicture,
   editPictureByBatch,
@@ -18,8 +10,9 @@ import {
   listPictureVOByPage,
 } from '../api/picture'
 import PictureEditModal from '../components/PictureEditModal.vue'
+import PictureUploadPanel from '../components/PictureUploadPanel.vue'
 import SpaceAnalyzePanel from '../components/SpaceAnalyzePanel.vue'
-import SpaceEditModal from '../components/SpaceEditModal.vue'
+import SpaceEditPanel from '../components/SpaceEditPanel.vue'
 import TeamMemberPanel from '../components/TeamMemberPanel.vue'
 import { addSpace, getSpaceVOById, listSpaceLevel, listSpaceVOByPage } from '../api/space'
 import { useUserStore } from '../store/user'
@@ -33,15 +26,18 @@ const refreshSpaces = inject<() => Promise<void>>('refreshSpaces')
 // ---------- 空间信息 ----------
 const space = ref<SpaceVO | null>(null)
 const spaceLoading = ref(false)
-const analyzeVisible = ref(false)
-const spaceEditVisible = ref(false)
+const activeTab = ref('pictures')
 const levelList = ref<SpaceLevel[]>([])
-const memberMode = ref(false)
 const isTeamSpace = computed(() => route.name === 'teamSpace')
 const canManageMembers = computed(
   () =>
     isTeamSpace.value &&
     (space.value?.permissionList ?? []).includes('spaceUser:manage'),
+)
+const canUploadPictures = computed(
+  () =>
+    !isTeamSpace.value ||
+    (space.value?.permissionList ?? []).includes('picture:upload'),
 )
 const canEditPictures = computed(
   () =>
@@ -240,6 +236,12 @@ function handleEditSaved() {
   fetchMySpace()
 }
 
+function handleUploaded() {
+  pagination.current = 1
+  fetchPictures()
+  fetchMySpace()
+}
+
 function handleSpaceSaved(spaceName: string) {
   if (space.value) {
     space.value = { ...space.value, spaceName }
@@ -337,7 +339,7 @@ function confirmDelete(picture: PictureVO) {
 }
 
 async function initializeSpace() {
-  memberMode.value = false
+  activeTab.value = 'pictures'
   await fetchMySpace()
   fetchPictures()
 }
@@ -360,27 +362,6 @@ onMounted(() => {
           <a-tag v-if="levelText" color="blue">{{ levelText }}</a-tag>
           <a-tag v-if="isTeamSpace" color="cyan">团队空间</a-tag>
         </div>
-        <a-space>
-          <a-button @click="analyzeVisible = true">
-            <template #icon><BarChartOutlined /></template>
-            详情
-          </a-button>
-          <a-button
-            v-if="!isTeamSpace || canManageMembers"
-            type="primary"
-            @click="spaceEditVisible = true"
-          >
-            <template #icon><EditOutlined /></template>
-            编辑空间
-          </a-button>
-          <a-button v-if="canManageMembers" @click="memberMode = !memberMode">
-            <template #icon>
-              <HomeOutlined v-if="memberMode" />
-              <TeamOutlined v-else />
-            </template>
-            {{ memberMode ? '返回主页' : '成员管理' }}
-          </a-button>
-        </a-space>
       </div>
       <div class="space-usage">
         <div class="usage-item">
@@ -396,15 +377,17 @@ onMounted(() => {
           <span class="usage-text">{{ space.totalCount }} / {{ space.maxCount }} 张</span>
         </div>
       </div>
+      <a-tabs v-model:activeKey="activeTab" class="space-tabs">
+        <a-tab-pane key="pictures" tab="图片列表" />
+        <a-tab-pane v-if="canUploadPictures" key="upload" tab="上传图片" />
+        <a-tab-pane key="detail" tab="空间详情" />
+        <a-tab-pane v-if="!isTeamSpace || canManageMembers" key="edit" tab="编辑空间" />
+        <a-tab-pane v-if="canManageMembers" key="members" tab="成员管理" />
+      </a-tabs>
     </a-card>
 
     <a-card v-if="space" :bordered="false" class="picture-card">
-      <TeamMemberPanel
-        v-if="isTeamSpace && memberMode"
-        :key="space.id"
-        :space-id="space.id"
-      />
-      <template v-else>
+      <template v-if="activeTab === 'pictures'">
         <a-form layout="vertical" class="query-form">
           <div class="query-primary-row">
             <a-form-item label="名称 / 简介" class="query-name">
@@ -568,6 +551,27 @@ onMounted(() => {
           />
         </div>
       </template>
+      <PictureUploadPanel
+        v-else-if="activeTab === 'upload'"
+        :key="space.id"
+        :space-id="space.id"
+        @uploaded="handleUploaded"
+      />
+      <SpaceAnalyzePanel
+        v-else-if="activeTab === 'detail'"
+        :space-id="space.id"
+        :active="activeTab === 'detail'"
+      />
+      <SpaceEditPanel
+        v-else-if="activeTab === 'edit'"
+        :space="space"
+        @saved="handleSpaceSaved"
+      />
+      <TeamMemberPanel
+        v-else-if="activeTab === 'members'"
+        :key="space.id"
+        :space-id="space.id"
+      />
     </a-card>
 
     <a-card v-else-if="!spaceLoading" :bordered="false" class="space-card">
@@ -633,22 +637,6 @@ onMounted(() => {
     @saved="handleEditSaved"
   />
 
-  <SpaceEditModal v-model:open="spaceEditVisible" :space="space" @saved="handleSpaceSaved" />
-
-  <a-modal
-    v-model:open="analyzeVisible"
-    title="空间分析详情"
-    :footer="null"
-    width="1100px"
-    centered
-    destroy-on-close
-  >
-    <SpaceAnalyzePanel
-      v-if="space"
-      :space-id="space.id"
-      :active="analyzeVisible"
-    />
-  </a-modal>
 </template>
 
 <style scoped>
@@ -715,6 +703,14 @@ onMounted(() => {
   font-size: 12px;
   color: #8c8c8c;
   white-space: nowrap;
+}
+
+.space-tabs {
+  margin-top: 16px;
+}
+
+.space-tabs :deep(.ant-tabs-nav) {
+  margin-bottom: 0;
 }
 
 .query-form {

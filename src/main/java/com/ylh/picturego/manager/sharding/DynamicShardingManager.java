@@ -14,6 +14,7 @@ import org.apache.shardingsphere.mode.manager.ContextManager;
 import org.apache.shardingsphere.sharding.api.config.ShardingRuleConfiguration;
 import org.apache.shardingsphere.sharding.api.config.rule.ShardingTableRuleConfiguration;
 import org.apache.shardingsphere.sharding.rule.ShardingRule;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 
 @Component
 @Slf4j
+@ConditionalOnProperty(name = "picture.sharding.enabled", havingValue = "true")
 public class DynamicShardingManager {
 
     @Resource

@@ -194,7 +194,7 @@ onMounted(fetchSpaces)
         @click="handleMenuClick"
       />
       <p class="sider-hint">
-        公共图库：管理你发布到公共图库的图片；我的空间：管理你的私人空间和已加入的团队空间。
+        公共图库：管理你发布到公共图库的图片；<br>我的空间：管理你的私人空间和已加入的团队空间。
       </p>
     </aside>
     <section class="manage-main">
