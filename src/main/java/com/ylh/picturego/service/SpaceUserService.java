@@ -3,8 +3,10 @@ package com.ylh.picturego.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ylh.picturego.model.dto.spaceuser.SpaceUserAddRequest;
 import com.ylh.picturego.model.dto.spaceuser.SpaceUserQueryRequest;
+import com.ylh.picturego.model.entity.Space;
 import com.ylh.picturego.model.entity.SpaceUser;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.ylh.picturego.model.entity.User;
 import com.ylh.picturego.model.vo.SpaceUserVO;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -56,4 +58,13 @@ public interface SpaceUserService extends IService<SpaceUser> {
      * @return 查询对象
      */
     QueryWrapper<SpaceUser> getQueryWrapper(SpaceUserQueryRequest spaceUserQueryRequest);
+
+    /**
+     * 判断用户是否是空间成员
+     *
+     * @param user 用户
+     * @param space 空间
+     * @return 是否是空间成员
+     */
+    boolean isMember(User user, Space space);
 }

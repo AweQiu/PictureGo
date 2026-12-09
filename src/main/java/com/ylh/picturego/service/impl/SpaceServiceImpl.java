@@ -237,12 +237,24 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
     }
 
     @Override
-    public void checkSpaceAuth(User loginUser, Space space) {
-        ThrowUtils.throwIf(
-                !loginUser.getId().equals(space.getUserId()) &&
-                !userService.isAdmin(loginUser),
-                ErrorCode.NO_AUTH_ERROR, "无空间权限"
-        );
+    public void checkSpaceAuth(User user, Space space) {
+        // 分为私有空间和团队空间
+        if (space.getSpaceType().equals(SpaceTypeEnum.PRIVATE.getValue())) {
+            // 私有空间，仅本人或管理员有权限
+            ThrowUtils.throwIf(
+            !user.getId().equals(space.getUserId()) &&
+                    !userService.isAdmin(user),
+                    ErrorCode.NO_AUTH_ERROR, "无空间权限"
+            );
+        } else if (space.getSpaceType().equals(SpaceTypeEnum.TEAM.getValue())) {
+            // 团队空间，仅团队成员有权限
+            ThrowUtils.throwIf(
+                    !spaceUserService.isMember(user, space),
+                    ErrorCode.NO_AUTH_ERROR, "无空间权限"
+            );
+        } else {
+            ThrowUtils.throwIf(true, ErrorCode.PARAMS_ERROR, "空间类型错误");
+        }
     }
 }
 

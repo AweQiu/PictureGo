@@ -32,6 +32,7 @@ import com.ylh.picturego.model.entity.Picture;
 import com.ylh.picturego.model.entity.Space;
 import com.ylh.picturego.model.entity.User;
 import com.ylh.picturego.model.enums.PictureReviewStatusEnum;
+import com.ylh.picturego.model.enums.SpaceTypeEnum;
 import com.ylh.picturego.model.vo.PictureTagCategory;
 import com.ylh.picturego.model.vo.PictureVO;
 import com.ylh.picturego.model.vo.UserVO;
@@ -130,8 +131,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             // 校验空间是否存在
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            // 是否有空间权限
-            ThrowUtils.throwIf(!space.getUserId().equals(loginUser.getId()), ErrorCode.NO_AUTH_ERROR, "无空间权限");
+            // 校验空间权限
+            spaceService.checkSpaceAuth(loginUser, space);
             // 校验空间额度
             ThrowUtils.throwIf(space.getTotalCount() >= space.getMaxCount(), ErrorCode.NO_AUTH_ERROR, "空间图片数量超出限制");
             ThrowUtils.throwIf(space.getTotalSize() >= space.getMaxSize(), ErrorCode.NO_AUTH_ERROR, "空间图片大小超出限制");
@@ -610,9 +611,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         }else {
             // 普通用户
             if (picture.getSpaceId() != null) {
-                // 私有空间，自动过审
+                // 空间图片，自动过审
                 picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
-                picture.setReviewMessage("私有空间自动过审");
+                picture.setReviewMessage("空间图片自动过审");
             }else {
                 // 公共图库，普通用户待审核
                 picture.setReviewStatus(PictureReviewStatusEnum.REVIEWING.getValue());

@@ -159,6 +159,14 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         queryWrapper.eq(ObjUtil.isNotEmpty(spaceRole), "spaceRole", spaceRole);
         return queryWrapper;
     }
+
+    @Override
+    public boolean isMember(User user, Space space) {
+        return this.lambdaQuery()
+                .eq(SpaceUser::getSpaceId, space.getId())
+                .eq(SpaceUser::getUserId, user.getId())
+                .exists();
+    }
 }
 
 
