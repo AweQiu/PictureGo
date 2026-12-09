@@ -104,7 +104,7 @@ public class StpInterfaceImpl implements StpInterface {
         }
         // 如果没有 spaceUserId，尝试通过 spaceId 或 pictureId 获取 Space 对象并处理
         Long spaceId = authContext.getSpaceId();
-        if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
+        if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID) || spaceId == null) {
             // 如果没有 spaceId，通过 pictureId 获取 Picture 对象和 Space 对象
             Long pictureId = authContext.getPictureId();
             // 图片 id 也没有，则默认通过权限校验
@@ -118,7 +118,7 @@ public class StpInterfaceImpl implements StpInterface {
             ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "未找到图片信息");
             spaceId = picture.getSpaceId();
             // 公共图库，仅本人或管理员可操作
-            if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
+            if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID) || spaceId == null) {
                 if (picture.getUserId().equals(userId) || userService.isAdmin(loginUser)) {
                     return ADMIN_PERMISSIONS;
                 } else {

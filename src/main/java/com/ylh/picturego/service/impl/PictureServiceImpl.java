@@ -276,26 +276,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
 
     @Override
     public void editPicture(PictureEditRequest pictureEditRequest, User loginUser) {
-        // DTO类转实体类
-        Picture picture = new Picture();
-        BeanUtil.copyProperties(pictureEditRequest, picture);
-        // List列表转String（null 表示不修改标签，避免 JSONUtil.toJsonStr(null) 写入字符串 "null"）
-        if (pictureEditRequest.getTags() != null) {
-            picture.setTags(JSONUtil.toJsonStr(pictureEditRequest.getTags()));
-        }
-        // 校验图片
-        this.validPicture(picture);
-        // 存在性校验
-        long id = pictureEditRequest.getId();
-        Picture oldPicture = this.getById(id);
-        ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
-//        // 空间权限校验
-//        this.checkPictureAuth(oldPicture, loginUser); // 已经使用注解鉴权
-        // 补充审核参数
-        this.fillReviewParams(picture, loginUser);
-        // 操作数据库
-        boolean result = this.updateById(picture);
-        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "图片编辑失败");
+        ThrowUtils.throwIf(pictureEditRequest == null, ErrorCode.PARAMS_ERROR);
+        // 用户编辑与管理端更新业务逻辑一致，统一复用 updatePicture
+        PictureUpdateRequest pictureUpdateRequest = new PictureUpdateRequest();
+        BeanUtil.copyProperties(pictureEditRequest, pictureUpdateRequest);
+        this.updatePicture(pictureUpdateRequest, loginUser);
     }
 
     @Override
@@ -314,6 +299,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         long id = pictureUpdateRequest.getId();
         Picture oldPicture = this.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        // 补齐空间信息，避免审核参数按缺省值把私有空间图片误判为公共图库
+        picture.setSpaceId(oldPicture.getSpaceId());
         // 补充审核参数
         this.fillReviewParams(picture, loginUser);
         // 操作数据库
@@ -385,16 +372,18 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             // 必须有查阅权限
             boolean hasPermission = StpKit.SPACE.hasPermission(SpaceUserPermissionConstant.PICTURE_VIEW);
             ThrowUtils.throwIf(!hasPermission, ErrorCode.NO_AUTH_ERROR, "无空间权限");
-//            // 私有空间图片，必须登录且是空间主人
-//            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
-//            this.checkPictureAuth(picture, loginUser); // 已经使用注解鉴权
             space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        }else {
+            // 公共图库只对外返回审核通过的图片
+            // 管理员（需要进入详情页审核）和图片作者本人可查看未过审图片
+            boolean isReviewPass = ObjUtil.equal(picture.getReviewStatus(), PictureReviewStatusEnum.PASS.getValue());
+            boolean isAdmin = userService.isAdmin(loginUser);
+            boolean isOwner = loginUser != null && ObjUtil.equal(picture.getUserId(), loginUser.getId());
+            ThrowUtils.throwIf(
+                    !isReviewPass && !isAdmin && !isOwner,
+                    ErrorCode.OPERATION_ERROR, "图片审核未通过");
         }
-        // 只返回审核通过的图片
-        ThrowUtils.throwIf(
-                picture.getReviewStatus() != PictureReviewStatusEnum.PASS.getValue(),
-                ErrorCode.OPERATION_ERROR, "图片审核未通过");
         // 获取权限列表
         List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
         PictureVO pictureVO = this.getPictureVO(picture);
@@ -601,16 +590,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             picture.setReviewMessage("管理员自动过审");
             picture.setReviewerId(loginUser.getId());
             picture.setReviewTime(new Date());
-        }else {
-            // 普通用户
-            if (picture.getSpaceId() != null) {
-                // 空间图片，自动过审
-                picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
-                picture.setReviewMessage("空间图片自动过审");
-            }else {
-                // 公共图库，普通用户待审核
-                picture.setReviewStatus(PictureReviewStatusEnum.REVIEWING.getValue());
-            }
+        } else if (picture.getSpaceId() == null
+                || ObjUtil.equal(picture.getSpaceId(), SpaceConstant.PUBLIC_SPACE_ID)) {
+            // 公共图库（spaceId 缺省或为 0），普通用户上传/编辑后待审核
+            picture.setReviewStatus(PictureReviewStatusEnum.REVIEWING.getValue());
+        } else {
+            // 私有空间图片，自动过审
+            picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
+            picture.setReviewMessage("空间图片自动过审");
         }
     }
 
