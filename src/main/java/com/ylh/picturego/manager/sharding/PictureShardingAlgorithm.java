@@ -1,5 +1,7 @@
 package com.ylh.picturego.manager.sharding;
 
+import cn.hutool.core.util.ObjUtil;
+import com.ylh.picturego.constant.SpaceConstant;
 import org.apache.shardingsphere.sharding.api.sharding.standard.PreciseShardingValue;
 import org.apache.shardingsphere.sharding.api.sharding.standard.RangeShardingValue;
 import org.apache.shardingsphere.sharding.api.sharding.standard.StandardShardingAlgorithm;
@@ -24,7 +26,7 @@ public class PictureShardingAlgorithm implements StandardShardingAlgorithm<Long>
         Long spaceId = preciseShardingValue.getValue();
         String logicTableName = preciseShardingValue.getLogicTableName();
         // spaceId 为 null 表示查询所有图片
-        if (spaceId == null) {
+        if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             return logicTableName;
         }
         // 根据 spaceId 动态生成分表名

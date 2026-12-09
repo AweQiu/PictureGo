@@ -8,6 +8,7 @@ import {
   uploadPictureByBatch,
   uploadPictureByUrl,
 } from '../api/picture'
+import { isPublicSpaceId } from '../constants/space'
 import { formatFileSize } from '../utils/format'
 
 interface PictureMetaForm {
@@ -43,11 +44,10 @@ function resetMetaForm(meta: PictureMetaForm) {
 
 const props = withDefaults(
   defineProps<{
-    spaceId?: string
+    spaceId: number | string
     allowBatch?: boolean
   }>(),
   {
-    spaceId: undefined,
     allowBatch: false,
   },
 )
@@ -60,7 +60,7 @@ const emit = defineEmits<{
 const categoryOptions = ref<string[]>([])
 const tagOptions = ref<string[]>([])
 const activeTab = ref('file')
-const batchVisible = computed(() => props.allowBatch && !props.spaceId)
+const batchVisible = computed(() => props.allowBatch && isPublicSpaceId(props.spaceId))
 
 async function fetchTagCategory() {
   try {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { Modal, message } from 'ant-design-vue'
-import { UserAddOutlined } from '@ant-design/icons-vue'
+import { DownOutlined, UserAddOutlined } from '@ant-design/icons-vue'
 import { addSpaceUser, deleteSpaceUser, editSpaceUser, listSpaceUser } from '../api/spaceUser'
 import { formatDateTime } from '../utils/format'
 import UserAvatar from './UserAvatar.vue'
@@ -16,10 +16,7 @@ const inviteVisible = ref(false)
 const inviteLoading = ref(false)
 const inviteUserId = ref('')
 const inviteError = ref('')
-const editVisible = ref(false)
-const editLoading = ref(false)
-const editingMember = ref<SpaceUserVO | null>(null)
-const editingRole = ref<'viewer' | 'editor'>('viewer')
+const roleUpdatingId = ref<string | null>(null)
 
 const roleText: Record<SpaceRole, string> = {
   viewer: '浏览者',
@@ -33,11 +30,11 @@ const roleColor: Record<SpaceRole, string> = {
 }
 
 const columns = [
-  { title: '成员', key: 'user', width: 240 },
+  { title: '成员', key: 'user', width: 200 },
   { title: '账号', key: 'userAccount', ellipsis: true },
-  { title: '空间角色', key: 'spaceRole', width: 120 },
-  { title: '加入时间', key: 'createTime', width: 180 },
-  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
+  { title: '空间角色', key: 'spaceRole', width: 100 },
+  { title: '加入时间', key: 'createTime', width: 170 },
+  { title: '操作', key: 'action', width: 140 },
 ]
 
 async function fetchMembers() {
@@ -83,26 +80,24 @@ async function handleInviteSubmit() {
   }
 }
 
-function openEdit(member: SpaceUserVO) {
-  if (member.spaceRole === 'admin') return
-  editingMember.value = member
-  editingRole.value = member.spaceRole
-  editVisible.value = true
-}
-
-async function handleEditSubmit() {
-  const member = editingMember.value
-  if (!member) return
-  editLoading.value = true
+async function handleRoleChange(member: SpaceUserVO, spaceRole: string | number) {
+  if (
+    member.spaceRole === 'admin' ||
+    (spaceRole !== 'editor' && spaceRole !== 'viewer') ||
+    member.spaceRole === spaceRole ||
+    roleUpdatingId.value
+  ) {
+    return
+  }
+  roleUpdatingId.value = member.id
   try {
-    await editSpaceUser({ id: member.id, spaceRole: editingRole.value })
+    await editSpaceUser({ id: member.id, spaceRole })
     message.success('空间角色已更新')
-    editVisible.value = false
     await fetchMembers()
   } catch (error) {
     message.error(error instanceof Error ? error.message : '修改空间角色失败')
   } finally {
-    editLoading.value = false
+    roleUpdatingId.value = null
   }
 }
 
@@ -147,7 +142,6 @@ onMounted(fetchMembers)
     :data-source="memberList"
     :loading="loading"
     :pagination="false"
-    :scroll="{ x: 760 }"
     row-key="id"
   >
     <template #bodyCell="{ column, record }">
@@ -175,7 +169,25 @@ onMounted(fetchMembers)
       </template>
       <template v-else-if="column.key === 'action'">
         <a-space v-if="record.spaceRole !== 'admin'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑角色</a-button>
+          <a-dropdown :trigger="['click']" :disabled="roleUpdatingId !== null">
+            <a-button
+              type="link"
+              size="small"
+              :loading="roleUpdatingId === record.id"
+            >
+              编辑角色
+              <DownOutlined v-if="roleUpdatingId !== record.id" />
+            </a-button>
+            <template #overlay>
+              <a-menu
+                :selected-keys="[record.spaceRole]"
+                @click="handleRoleChange(record, $event.key)"
+              >
+                <a-menu-item key="editor">编辑者（可管理图片）</a-menu-item>
+                <a-menu-item key="viewer">浏览者（仅查看图片）</a-menu-item>
+              </a-menu>
+            </template>
+          </a-dropdown>
           <a-button type="link" size="small" danger @click="confirmRemove(record)">移除</a-button>
         </a-space>
         <span v-else class="admin-hint">团队创建者</span>
@@ -212,31 +224,6 @@ onMounted(fetchMembers)
       </a-form-item>
       <a-form-item label="空间角色" extra="用户将以浏览者身份加入当前团队空间，仅可查看图片。">
         <a-input value="浏览者（viewer）" disabled />
-      </a-form-item>
-    </a-form>
-  </a-modal>
-
-  <a-modal
-    v-model:open="editVisible"
-    title="编辑空间角色"
-    ok-text="保存"
-    cancel-text="取消"
-    :confirm-loading="editLoading"
-    centered
-    @ok="handleEditSubmit"
-  >
-    <a-form v-if="editingMember" layout="vertical">
-      <a-form-item label="成员">
-        <a-input
-          :value="editingMember.user?.userName || editingMember.user?.userAccount"
-          disabled
-        />
-      </a-form-item>
-      <a-form-item label="空间角色" extra="仅可设置为编辑者或浏览者，团队创建者保持管理员角色。">
-        <a-radio-group v-model:value="editingRole">
-          <a-radio value="editor">编辑者（可管理图片）</a-radio>
-          <a-radio value="viewer">浏览者（仅查看图片）</a-radio>
-        </a-radio-group>
       </a-form-item>
     </a-form>
   </a-modal>

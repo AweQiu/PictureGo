@@ -5,6 +5,7 @@ import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ylh.picturego.constant.SpaceConstant;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
 import com.ylh.picturego.model.dto.spaceuser.SpaceUserAddRequest;
@@ -98,7 +99,7 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         }
         // 关联查询空间信息
         Long spaceId = spaceUser.getSpaceId();
-        if (spaceId != null && spaceId > 0) {
+        if (!ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             Space space = spaceService.getById(spaceId);
             SpaceVO spaceVO = spaceService.getSpaceVO(space, request);
             spaceUserVO.setSpace(spaceVO);

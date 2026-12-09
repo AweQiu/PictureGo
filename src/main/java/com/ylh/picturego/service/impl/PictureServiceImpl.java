@@ -15,6 +15,7 @@ import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskRequest;
 import com.ylh.picturego.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.ylh.picturego.api.imagesearch.ImageSearchApiFacade;
 import com.ylh.picturego.api.imagesearch.model.ImageSearchResult;
+import com.ylh.picturego.constant.SpaceConstant;
 import com.ylh.picturego.exception.BusinessException;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
@@ -127,7 +128,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         ThrowUtils.throwIf(pictureUploadRequest == null, ErrorCode.PARAMS_ERROR, "上传图片参数为空");
         // 校验空间
         Long spaceId = pictureUploadRequest.getSpaceId();
-        if (spaceId != null && spaceId > 0) {
+        if (!ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             // 校验空间是否存在
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
@@ -144,15 +145,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         if (isUpdate) {
             oldPicture = this.getById(picId);
             ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
-            // 仅允许用户自己和管理员修改图片
-            ThrowUtils.throwIf(
-                    !oldPicture.getUserId().equals(loginUser.getId()) &&
-                    !userService.isAdmin(loginUser),
-                    ErrorCode.NO_AUTH_ERROR, "无权限修改图片"
-            );
+            // 权限校验
+            this.checkPictureAuth(oldPicture, loginUser); // 已经使用注解鉴权
             // 校验图片空间是否一致
-            // 没有传递spaceId，则复用原有spaceId（兼容公共图库，公共图库图片无spaceId）
-            if (spaceId == null) {
+            // 没有传递spaceId，则复用原有spaceId（兼容公共图库，公共图库图片spaceId == 0L）
+            if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
                 spaceId = oldPicture.getSpaceId();
             } else {
                 ThrowUtils.throwIf(!oldPicture.getSpaceId().equals(spaceId), ErrorCode.NO_AUTH_ERROR, "图片空间不一致");
@@ -162,7 +159,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         }
         // 上传图片，按照用户id划分目录
         String uploadPathPrefix = null;
-        if (spaceId == null) {
+        if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             // 公共图库
             uploadPathPrefix = String.format("/public/%s", loginUser.getId());
         }else {
@@ -218,7 +215,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             boolean result = this.saveOrUpdate(newPicture);
             ThrowUtils.throwIf(!result, ErrorCode.SYSTEM_ERROR, "上传数据库失败");
             // 私有空间操作
-            if (finalSpaceId != null) {
+            if (ObjUtil.equal(finalSpaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
                 // 校验空间
                 Space space = spaceService.getById(finalSpaceId);
                 ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
@@ -259,7 +256,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "图片删除失败");
             // 私有空间操作
             Long spaceId = oldPicture.getSpaceId();
-            if (spaceId != null) {
+            if (!ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
                 // 校验空间
                 Space space = spaceService.getById(spaceId);
                 ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
@@ -384,7 +381,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 空间权限校验
         Long spaceId = picture.getSpaceId();
         Space space = null;
-        if (spaceId != null) {
+        if (!ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             // 必须有查阅权限
             boolean hasPermission = StpKit.SPACE.hasPermission(SpaceUserPermissionConstant.PICTURE_VIEW);
             ThrowUtils.throwIf(!hasPermission, ErrorCode.NO_AUTH_ERROR, "无空间权限");
@@ -459,17 +456,13 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         ThrowUtils.throwIf(pictureQueryRequest.getPageSize() > 20, ErrorCode.PARAMS_ERROR, "分页大小不能超过20");
         // 空间权限校验
         Long spaceId = pictureQueryRequest.getSpaceId();
-        if (spaceId == null) {
+        if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             // 公共图库
             // 只允许查询通过审核的图片
             pictureQueryRequest.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
             pictureQueryRequest.setIsPublic(true);
         } else {
-//            // 私有空间
-//            ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
-//            Space space = spaceService.getById(spaceId);
-//            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-//            ThrowUtils.throwIf(!loginUser.getId().equals(space.getUserId()), ErrorCode.NO_AUTH_ERROR, "无空间权限");
+            // 私有空间
             // 必须有查阅权限
             boolean hasPermission = StpKit.SPACE.hasPermission(SpaceUserPermissionConstant.PICTURE_VIEW);
             ThrowUtils.throwIf(!hasPermission, ErrorCode.NO_AUTH_ERROR, "无空间权限");
@@ -533,8 +526,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         }
         queryWrapper.eq(ObjUtil.isNotNull(id), "id", id)
                 .eq(ObjUtil.isNotNull(userId), "userId", userId)
-                .eq(ObjUtil.isNotNull(spaceId), "spaceId", spaceId)
-                .isNull(isPublic, "spaceId")
+                .eq(!ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID), "spaceId", spaceId)
+                .eq(isPublic, "spaceId", SpaceConstant.PUBLIC_SPACE_ID)
                 .like(StrUtil.isNotBlank(name), "name", name)
                 .like(StrUtil.isNotBlank(introduction), "introduction", introduction)
                 .eq(StrUtil.isNotBlank(category), "category", category)
@@ -697,23 +690,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
 
     @Override
     public void checkPictureAuth(Picture picture, User loginUser) {
-        Long spaceId = picture.getSpaceId();
-        Long loginUserId = loginUser.getId();
-        if (spaceId == null) {
-            // 公共图库，仅本人和管理员可操作
-            ThrowUtils.throwIf(
-                    !loginUserId.equals(picture.getUserId()) &&
-                    !userService.isAdmin(loginUser),
-                    ErrorCode.NO_AUTH_ERROR, "无权限操作"
-            );
-        }else {
-            // 私有图库，仅本人可操作
-            ThrowUtils.throwIf(
-                    !loginUserId.equals(picture.getUserId()),
-                    ErrorCode.NO_AUTH_ERROR, "无权限操作"
-            );
-        }
-
+        this.checkPictureAuth(picture, loginUser, SpaceUserPermissionConstant.PICTURE_EDIT);
     }
 
     @Override
@@ -733,7 +710,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 校验参数
         Long spaceId = searchPictureByColorRequest.getSpaceId();
         String picColor = searchPictureByColorRequest.getPicColor();
-        ThrowUtils.throwIf(spaceId == null || StrUtil.isBlank(picColor), ErrorCode.PARAMS_ERROR, "参数不可为空");
+        ThrowUtils.throwIf(ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID) || StrUtil.isBlank(picColor), ErrorCode.PARAMS_ERROR, "参数不可为空");
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR, "用户未登录");
         // 校验空间权限
         Space space = spaceService.getById(spaceId);
@@ -777,7 +754,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         String category = pictureEditByBatchRequest.getCategory();
         List<String> tags = pictureEditByBatchRequest.getTags();
         ThrowUtils.throwIf(
-                CollUtil.isEmpty(pictureIdList) || spaceId == null || StrUtil.isBlank(category) || CollUtil.isEmpty(tags),
+        CollUtil.isEmpty(pictureIdList) ||
+                ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID) ||
+                StrUtil.isBlank(category) ||
+                CollUtil.isEmpty(tags),
                 ErrorCode.PARAMS_ERROR
         );
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
@@ -828,6 +808,34 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         taskRequest.setParameters(buildOutPaintingParameters(createPictureOutPaintingTaskRequest.getParameters()));
         // 创建任务
         return aliYunAiApi.createOutPaintingTask(taskRequest);
+    }
+
+    /**
+     * 校验图片权限
+     * @param picture 图片
+     * @param loginUser 登录用户
+     * @param permission 所需权限（公共图库可忽略）
+     */
+    private void checkPictureAuth(Picture picture, User loginUser, String permission) {
+        Long spaceId = picture.getSpaceId();
+        Long loginUserId = loginUser.getId();
+        if (ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
+            // 公共图库，仅本人和管理员可操作
+            ThrowUtils.throwIf(
+                    !loginUserId.equals(picture.getUserId()) &&
+                            !userService.isAdmin(loginUser),
+                    ErrorCode.NO_AUTH_ERROR, "无权限操作"
+            );
+            return;
+        }
+        // 空间图片权限校验：按空间角色判断，私有空间=主人/系统管理员，团队空间=对应权限
+        Space space = spaceService.getById(spaceId);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+        List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
+        ThrowUtils.throwIf(
+                !permissionList.contains(permission),
+                ErrorCode.NO_AUTH_ERROR, "无权限操作"
+        );
     }
 
     /**

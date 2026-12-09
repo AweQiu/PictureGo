@@ -8,6 +8,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     pictureId: string
+    spaceId: number | string
     disabled?: boolean
   }>(),
   { disabled: false },
@@ -115,9 +116,9 @@ async function apply() {
   emit('update:uploading', true)
   try {
     if (file) {
-      await uploadPicture(file, { id: props.pictureId })
+      await uploadPicture(file, { id: props.pictureId, spaceId: props.spaceId })
     } else {
-      await uploadPictureByUrl({ id: props.pictureId, url })
+      await uploadPictureByUrl({ id: props.pictureId, url, spaceId: props.spaceId })
     }
     clearStaged()
     emit('update:open', false)

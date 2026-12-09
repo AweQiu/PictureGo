@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { SearchOutlined } from '@ant-design/icons-vue'
 import { listPictureTagCategory, listPictureVOByPageWithCache } from '../api/picture'
+import { PUBLIC_SPACE_ID } from '../constants/space'
 
 const router = useRouter()
 
@@ -42,6 +43,7 @@ async function fetchData() {
     const page = await listPictureVOByPageWithCache({
       current: pagination.current,
       pageSize: pagination.pageSize,
+      spaceId: PUBLIC_SPACE_ID,
       searchText: queryForm.searchText.trim() || undefined,
       category: queryForm.category || undefined,
       tags: queryForm.tags.length > 0 ? queryForm.tags : undefined,

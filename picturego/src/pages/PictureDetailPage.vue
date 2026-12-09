@@ -20,6 +20,7 @@ import PictureEditModal from '../components/PictureEditModal.vue'
 import PictureEditorModal from '../components/PictureEditorModal.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { PIC_REVIEW_STATUS } from '../constants/enums'
+import { isPublicSpaceId } from '../constants/space'
 import { useUserStore } from '../store/user'
 import { formatDateTime, formatFileSize } from '../utils/format'
 
@@ -36,14 +37,16 @@ const loadFailed = ref(false)
 const canManage = computed(() => userStore.isAdmin)
 
 function canOperatePicture(permission: 'picture:edit' | 'picture:delete') {
+  const target = picture.value
+  if (!target) return false
+  if (isPublicSpaceId(target.spaceId)) {
+    return canManage.value || target.userId === userStore.loginUser?.id
+  }
   if (pictureSpace.value?.spaceType === 1) {
     return (pictureSpace.value.permissionList ?? []).includes(permission)
   }
-  if (picture.value?.spaceId && !pictureSpace.value) return false
-  return (
-    canManage.value ||
-    (!!picture.value && picture.value.userId === userStore.loginUser?.id)
-  )
+  if (target.spaceId && !pictureSpace.value) return false
+  return canManage.value || target.userId === userStore.loginUser?.id
 }
 
 const canEditPicture = computed(() => canOperatePicture('picture:edit'))
@@ -56,7 +59,7 @@ async function fetchDetail() {
   try {
     const detail = await getPictureVOById(pictureId)
     picture.value = detail
-    if (detail.spaceId) {
+    if (detail.spaceId && !isPublicSpaceId(detail.spaceId)) {
       try {
         pictureSpace.value = await getSpaceVOById(detail.spaceId)
       } catch (error) {
@@ -113,7 +116,7 @@ async function handleEditorSave(file: File) {
   }
   imageEditorSaving.value = true
   try {
-    await uploadPicture(file, { id: target.id })
+    await uploadPicture(file, { id: target.id, spaceId: target.spaceId })
     message.success('图片已保存并重新上传')
     imageEditorVisible.value = false
     await fetchDetail()
@@ -380,6 +383,7 @@ onMounted(() => {
     v-if="picture"
     v-model:open="imageEditorVisible"
     :picture-id="picture.id"
+    :space-id="picture.spaceId"
     :image-url="picture.url"
     :image-name="picture.name"
     :saving="imageEditorSaving"

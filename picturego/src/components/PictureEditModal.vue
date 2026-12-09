@@ -11,6 +11,7 @@ import PictureReuploadModal from './PictureReuploadModal.vue'
 
 type PictureEditTarget = {
   id: string
+  spaceId: number | string
   url: string
   thumbnailUrl?: string
   name?: string
@@ -235,6 +236,7 @@ watch(
     v-model:preview-url="stagedPreviewUrl"
     v-model:uploading="reuploading"
     :picture-id="picture?.id ?? ''"
+    :space-id="picture?.spaceId ?? ''"
     :disabled="saving"
   />
 </template>

@@ -5,6 +5,7 @@ import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ylh.picturego.constant.SpaceConstant;
 import com.ylh.picturego.exception.BusinessException;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
@@ -69,7 +70,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
         // 指定空间直接从Space表查询
         if (spaceUsageAnalyzeRequest.getSpaceId() != null) {
             Long spaceId = spaceUsageAnalyzeRequest.getSpaceId();
-            ThrowUtils.throwIf(spaceId == null || spaceId <= 0, ErrorCode.PARAMS_ERROR);
+            ThrowUtils.throwIf(ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID) || spaceId <= 0, ErrorCode.PARAMS_ERROR);
             // 校验空间
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null || space.getId() <= 0, ErrorCode.PARAMS_ERROR, "空间不存在");
@@ -240,7 +241,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
             ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
         } else {
             Long spaceId = spaceAnalyzeRequest.getSpaceId();
-            ThrowUtils.throwIf(spaceId == null, ErrorCode.PARAMS_ERROR);
+            ThrowUtils.throwIf(ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID), ErrorCode.PARAMS_ERROR);
             // 分析指定空间，需要管理员或所有者权限
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
@@ -268,7 +269,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
             return;
         }
         // 指定空间分析
-        if (spaceId != null) {
+        if (!ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
             queryWrapper.eq("spaceId", spaceId);
             return;
         }

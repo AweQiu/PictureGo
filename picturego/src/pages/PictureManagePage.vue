@@ -20,6 +20,7 @@ import {
 } from '../api/picture'
 import { getUserVOById } from '../api/user'
 import PictureEditModal from '../components/PictureEditModal.vue'
+import { PUBLIC_SPACE_ID } from '../constants/space'
 import {
   PIC_REVIEW_STATUS,
   PIC_REVIEW_STATUS_COLOR,
@@ -87,6 +88,7 @@ async function fetchData() {
     const page = await listPictureByPage({
       current: pagination.current,
       pageSize: pagination.pageSize,
+      spaceId: PUBLIC_SPACE_ID,
       searchText: queryForm.searchText || undefined,
       category: queryForm.category || undefined,
       tags: queryForm.tags.length > 0 ? queryForm.tags : undefined,

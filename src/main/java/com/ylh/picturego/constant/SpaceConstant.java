@@ -3,6 +3,11 @@ package com.ylh.picturego.constant;
 public interface SpaceConstant {
 
     /**
+     * 公共图库ID
+     */
+    long PUBLIC_SPACE_ID = 0L;
+
+    /**
      * 普通空间大小
      */
     long SPACE_SIZE_COMMON = 100L * 1024 * 1024;

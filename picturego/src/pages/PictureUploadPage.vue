@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import PictureUploadPanel from '../components/PictureUploadPanel.vue'
 import { listSpaceVOByPage } from '../api/space'
+import { PUBLIC_SPACE_ID } from '../constants/space'
 import { useUserStore } from '../store/user'
 
 const userStore = useUserStore()
@@ -25,8 +26,10 @@ async function fetchMySpace() {
   }
 }
 
-function currentSpaceId(): string | undefined {
-  return uploadTarget.value === 'space' && mySpace.value ? mySpace.value.id : undefined
+function currentSpaceId(): number | string {
+  return uploadTarget.value === 'space' && mySpace.value
+    ? mySpace.value.id
+    : PUBLIC_SPACE_ID
 }
 
 onMounted(fetchMySpace)
@@ -47,7 +50,7 @@ onMounted(fetchMySpace)
     <PictureUploadPanel
       v-model:uploading="panelUploading"
       :space-id="currentSpaceId()"
-      :allow-batch="userStore.isAdmin && !currentSpaceId()"
+      :allow-batch="userStore.isAdmin && currentSpaceId() === PUBLIC_SPACE_ID"
     />
   </a-card>
 </template>

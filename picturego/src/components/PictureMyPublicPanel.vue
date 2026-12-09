@@ -17,6 +17,7 @@ import {
   listPictureVOByPage,
 } from '../api/picture'
 import PictureEditModal from './PictureEditModal.vue'
+import { PUBLIC_SPACE_ID } from '../constants/space'
 import { useUserStore } from '../store/user'
 import { formatDateTime, formatFileSize } from '../utils/format'
 
@@ -75,6 +76,7 @@ async function fetchData() {
       userId,
       current: pagination.current,
       pageSize: pagination.pageSize,
+      spaceId: PUBLIC_SPACE_ID,
       searchText: queryForm.searchText.trim() || undefined,
       category: queryForm.category || undefined,
       tags: queryForm.tags.length > 0 ? queryForm.tags : undefined,

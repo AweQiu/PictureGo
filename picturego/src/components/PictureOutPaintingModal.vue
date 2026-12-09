@@ -11,6 +11,7 @@ import {
 const props = defineProps<{
   open: boolean
   pictureId: number | string
+  spaceId: number | string
   imageUrl: string
   imageName?: string
 }>()
@@ -180,6 +181,7 @@ async function handleApplyResult() {
   try {
     await uploadPictureByUrl({
       id: props.pictureId,
+      spaceId: props.spaceId,
       url: resultImageUrl.value,
     })
     message.success('扩图结果已应用，原图片已替换')

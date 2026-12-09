@@ -24,6 +24,7 @@ interface CropperInstance {
 const props = defineProps<{
   open: boolean
   pictureId: number | string
+  spaceId: number | string
   imageUrl: string
   imageName?: string
   saving?: boolean
@@ -226,6 +227,7 @@ onBeforeUnmount(releaseImage)
   <PictureOutPaintingModal
     v-model:open="outPaintingVisible"
     :picture-id="pictureId"
+    :space-id="spaceId"
     :image-url="imageUrl"
     :image-name="imageName"
     @applied="handleOutPaintingApplied"

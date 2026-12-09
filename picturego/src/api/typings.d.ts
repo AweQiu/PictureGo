@@ -116,7 +116,7 @@ interface Picture {
   picFormat: string
   picColor: string
   userId: string
-  spaceId: string
+  spaceId: number | string
   createTime: string
   editTime: string
   updateTime: string
@@ -139,7 +139,7 @@ interface PictureVO {
   picFormat: string
   picColor: string
   userId: string
-  spaceId: string
+  spaceId: number | string
   createTime: string
   editTime: string
   updateTime: string
