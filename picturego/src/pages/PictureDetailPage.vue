@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
+  ArrowLeftOutlined,
   AuditOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -33,6 +34,14 @@ const picture = ref<PictureVO | null>(null)
 const pictureSpace = ref<SpaceVO | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
+
+function handleBack() {
+  if (window.history.state.back) {
+    router.back()
+    return
+  }
+  router.push({ name: 'home' })
+}
 
 const canManage = computed(() => userStore.isAdmin)
 
@@ -229,6 +238,11 @@ onMounted(() => {
 </script>
 
 <template>
+  <a-button type="text" class="back-button" aria-label="返回上一页" @click="handleBack">
+    <template #icon><ArrowLeftOutlined /></template>
+    返回
+  </a-button>
+
   <a-spin :spinning="loading">
     <div v-if="picture" class="detail-page">
       <section class="preview-card">
@@ -393,6 +407,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.back-button {
+  margin-bottom: 16px;
+  padding-inline: 0;
+}
+
 .detail-page {
   display: flex;
   gap: 20px;
