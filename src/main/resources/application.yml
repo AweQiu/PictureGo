@@ -20,7 +20,7 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
       timeout: 5000
-      password: ${REDIS_PASSWORD}
+  #      password: ${REDIS_PASSWORD}
   # Session 配置
   session:
     timeout: 30d # 30天过期
