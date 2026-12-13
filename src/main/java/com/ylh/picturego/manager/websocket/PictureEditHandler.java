@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.ylh.picturego.manager.websocket.disruptor.PictureEditEventProducer;
+import com.ylh.picturego.manager.websocket.model.PictureEditActionEnum;
 import com.ylh.picturego.manager.websocket.model.PictureEditMessageTypeEnum;
 import com.ylh.picturego.manager.websocket.model.PictureEditRequestMessage;
 import com.ylh.picturego.manager.websocket.model.PictureEditResponseMessage;
@@ -152,13 +153,13 @@ public class PictureEditHandler extends TextWebSocketHandler {
         // 获取当前图片的编辑状态信息
         Long editingUserId = pictureEditingUsers.get(pictureId);
         String editAction = pictureEditRequestMessage.getEditAction();
-        PictureEditMessageTypeEnum editActionType = PictureEditMessageTypeEnum.getEnumByValue(editAction);
+        PictureEditActionEnum editActionType = PictureEditActionEnum.getEnumByValue(editAction);
         if (editActionType == null) {
             log.error("无效的编辑动作：{}", editAction);
             return;
         }
         // 确认是当前编辑者
-        if (editingUserId != null && !editingUserId.equals(user.getId())) {
+        if (editingUserId != null && editingUserId.equals(user.getId())) {
             // 构造发送通知消息
             PictureEditResponseMessage pictureEditResponseMessage = PictureEditResponseMessage.builder()
                     .type(PictureEditMessageTypeEnum.EDIT_ACTION.getValue())

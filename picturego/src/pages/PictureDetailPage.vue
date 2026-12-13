@@ -401,6 +401,7 @@ onMounted(() => {
     :image-url="picture.url"
     :image-name="picture.name"
     :saving="imageEditorSaving"
+    :collaborative="pictureSpace?.spaceType === 1"
     @save="handleEditorSave"
     @out-painting-applied="handleOutPaintingApplied"
   />

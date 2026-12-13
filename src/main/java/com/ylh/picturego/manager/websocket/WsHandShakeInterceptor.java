@@ -68,9 +68,17 @@ public class WsHandShakeInterceptor implements HandshakeInterceptor {
                 return false;
             }
             // 从请求获取参数
-            String pictureId = httpServletRequest.getParameter("pictureId");
-            if (StrUtil.isBlank(pictureId)) {
+            String pictureIdStr = httpServletRequest.getParameter("pictureId");
+            if (StrUtil.isBlank(pictureIdStr)) {
                 log.error("WebSocket 连接建立失败，缺少图片 ID 参数");
+                return false;
+            }
+            // 解析图片 ID，统一以 Long 类型存储，避免会话属性取值时类型不一致
+            long pictureId;
+            try {
+                pictureId = Long.parseLong(pictureIdStr);
+            } catch (NumberFormatException e) {
+                log.error("WebSocket 连接建立失败，图片 ID 格式非法：{}", pictureIdStr);
                 return false;
             }
             // 校验图片

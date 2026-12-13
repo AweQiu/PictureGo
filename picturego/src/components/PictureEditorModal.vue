@@ -12,6 +12,18 @@ import {
 import { VueCropper } from 'vue-cropper'
 import 'vue-cropper/dist/index.css'
 import PictureOutPaintingModal from './PictureOutPaintingModal.vue'
+import {
+  PICTURE_EDIT_ACTION_ENUM,
+  PICTURE_EDIT_MESSAGE_TYPE_ENUM,
+  type PictureEditAction,
+  type PictureEditResponseMessage,
+} from '../constants/pictureEdit'
+import { useUserStore } from '../store/user'
+import {
+  createPictureEditWebSocket,
+  parsePictureEditResponseMessage,
+  sendPictureEditMessage,
+} from '../utils/pictureEditSocket'
 
 interface CropperInstance {
   changeScale(step: number): void
@@ -28,6 +40,7 @@ const props = defineProps<{
   imageUrl: string
   imageName?: string
   saving?: boolean
+  collaborative?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -49,9 +62,61 @@ const imageLoading = ref(false)
 const imageLoadFailed = ref(false)
 const generating = ref(false)
 const editorError = ref('')
+const userStore = useUserStore()
+const collaborationState = ref<'closed' | 'connecting' | 'connected' | 'error'>('closed')
+const collaborationError = ref('')
+const editingUser = ref<UserVO | null>(null)
+let pictureEditSocket: WebSocket | null = null
+let closingPictureEditSocket = false
+let pendingEditActions: PictureEditAction[] = []
+
+const isCurrentEditor = computed(() => {
+  if (!props.collaborative) return true
+  const loginUserId = userStore.loginUser?.id
+  return (
+    collaborationState.value === 'connected' &&
+    loginUserId !== undefined &&
+    editingUser.value?.id === String(loginUserId)
+  )
+})
+
 const controlsDisabled = computed(
-  () => imageLoading.value || imageLoadFailed.value || props.saving || generating.value,
+  () =>
+    imageLoading.value ||
+    imageLoadFailed.value ||
+    props.saving ||
+    generating.value ||
+    (props.collaborative && !isCurrentEditor.value),
 )
+
+const collaborationStatus = computed(() => {
+  if (!props.collaborative || collaborationState.value === 'closed') return null
+  if (collaborationState.value === 'connecting') {
+    return { type: 'info' as const, message: '正在连接协同编辑服务...' }
+  }
+  if (collaborationState.value === 'error') {
+    return {
+      type: 'error' as const,
+      message: collaborationError.value || '协同编辑服务连接失败，请关闭浮窗后重试',
+    }
+  }
+  if (isCurrentEditor.value) {
+    return {
+      type: 'success' as const,
+      message: '你正在编辑，缩放和旋转操作会实时同步给其他成员',
+    }
+  }
+  if (editingUser.value) {
+    const editorName =
+      editingUser.value.userName || editingUser.value.userAccount || '其他成员'
+    return { type: 'warning' as const, message: `${editorName} 正在编辑，你当前只能观看` }
+  }
+  return {
+    type: 'info' as const,
+    message: '正在等待编辑权限，其他成员退出后会自动重新申请',
+  }
+})
+
 let abortController: AbortController | null = null
 let objectUrl = ''
 
@@ -63,6 +128,145 @@ function releaseImage() {
     objectUrl = ''
   }
   editorImageUrl.value = ''
+  pendingEditActions = []
+}
+
+function isOwnPictureEditUser(user?: UserVO | null) {
+  const loginUserId = userStore.loginUser?.id
+  return loginUserId !== undefined && user?.id === String(loginUserId)
+}
+
+function applyPictureEditAction(action: PictureEditAction) {
+  const cropper = cropperRef.value
+  if (!cropper) return
+  switch (action) {
+    case PICTURE_EDIT_ACTION_ENUM.ZOOM_IN:
+      cropper.changeScale(1)
+      break
+    case PICTURE_EDIT_ACTION_ENUM.ZOOM_OUT:
+      cropper.changeScale(-1)
+      break
+    case PICTURE_EDIT_ACTION_ENUM.ROTATE_LEFT:
+      cropper.rotateLeft()
+      break
+    case PICTURE_EDIT_ACTION_ENUM.ROTATE_RIGHT:
+      cropper.rotateRight()
+      break
+  }
+}
+
+function handleLocalPictureEditAction(action: PictureEditAction) {
+  if (controlsDisabled.value) return
+  if (
+    props.collaborative &&
+    !sendPictureEditMessage(
+      pictureEditSocket,
+      PICTURE_EDIT_MESSAGE_TYPE_ENUM.EDIT_ACTION,
+      action,
+    )
+  ) {
+    message.error('协同编辑连接不可用，操作未执行')
+    return
+  }
+  applyPictureEditAction(action)
+}
+
+function handleEditorWheel(event: WheelEvent) {
+  if (!props.collaborative) return
+  event.preventDefault()
+  if (controlsDisabled.value || event.deltaY === 0) return
+  handleLocalPictureEditAction(
+    event.deltaY < 0 ? PICTURE_EDIT_ACTION_ENUM.ZOOM_IN : PICTURE_EDIT_ACTION_ENUM.ZOOM_OUT,
+  )
+}
+
+function handlePictureEditMessage(response: PictureEditResponseMessage) {
+  switch (response.type) {
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.INFO:
+      if (response.message) message.info(response.message)
+      break
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ERROR:
+      message.error(response.message || '协同编辑操作失败')
+      break
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT:
+      editingUser.value = response.user ?? null
+      break
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT:
+      editingUser.value = null
+      if (!isOwnPictureEditUser(response.user) && props.open) {
+        sendPictureEditMessage(pictureEditSocket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
+      }
+      break
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EDIT_ACTION: {
+      if (response.user) editingUser.value = response.user
+      if (!response.editAction || isOwnPictureEditUser(response.user)) return
+      if (cropperRef.value) applyPictureEditAction(response.editAction)
+      else pendingEditActions.push(response.editAction)
+      break
+    }
+  }
+}
+
+function closePictureEditWebSocket() {
+  const socket = pictureEditSocket
+  closingPictureEditSocket = true
+  if (socket && isCurrentEditor.value) {
+    sendPictureEditMessage(socket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT)
+  }
+  pictureEditSocket = null
+  editingUser.value = null
+  collaborationState.value = 'closed'
+  collaborationError.value = ''
+  pendingEditActions = []
+  socket?.close()
+}
+
+function connectPictureEditWebSocket() {
+  closePictureEditWebSocket()
+  closingPictureEditSocket = false
+  collaborationState.value = 'connecting'
+  collaborationError.value = ''
+
+  let socket: WebSocket
+  try {
+    socket = createPictureEditWebSocket(props.pictureId)
+  } catch (error) {
+    collaborationState.value = 'error'
+    collaborationError.value = error instanceof Error ? error.message : '协同编辑连接创建失败'
+    return
+  }
+  pictureEditSocket = socket
+
+  socket.onopen = () => {
+    if (pictureEditSocket !== socket) return
+    collaborationState.value = 'connected'
+    sendPictureEditMessage(socket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
+  }
+  socket.onmessage = (event) => {
+    if (pictureEditSocket !== socket) return
+    try {
+      handlePictureEditMessage(parsePictureEditResponseMessage(event.data))
+    } catch (error) {
+      console.error('解析协同编辑消息失败', error)
+      message.error(error instanceof Error ? error.message : '协同编辑消息解析失败')
+    }
+  }
+  socket.onerror = () => {
+    if (pictureEditSocket !== socket) return
+    collaborationState.value = 'error'
+    collaborationError.value = '协同编辑服务连接失败，请关闭浮窗后重试'
+  }
+  socket.onclose = () => {
+    if (pictureEditSocket !== socket) return
+    pictureEditSocket = null
+    editingUser.value = null
+    if (closingPictureEditSocket || !props.open) {
+      collaborationState.value = 'closed'
+      return
+    }
+    collaborationState.value = 'error'
+    collaborationError.value ||= '协同编辑连接已断开，请关闭浮窗后重试'
+  }
 }
 
 onErrorCaptured((error) => {
@@ -106,8 +310,21 @@ function handleImageLoad(status: unknown) {
   if (status === 'error' || status instanceof Error) {
     imageLoadFailed.value = true
     editorError.value = '图片加载失败，请检查图片链接或跨域访问配置'
+    return
   }
+  const actions = pendingEditActions
+  pendingEditActions = []
+  actions.forEach(applyPictureEditAction)
 }
+
+watch(
+  () => [props.open, props.collaborative, props.pictureId] as const,
+  ([open, collaborative]) => {
+    closePictureEditWebSocket()
+    if (open && collaborative) connectPictureEditWebSocket()
+  },
+  { immediate: true },
+)
 
 async function getEditedFile() {
   const cropper = cropperRef.value
@@ -143,7 +360,10 @@ function handleOpenChange(open: boolean) {
   emit('update:open', open)
 }
 
-onBeforeUnmount(releaseImage)
+onBeforeUnmount(() => {
+  closePictureEditWebSocket()
+  releaseImage()
+})
 </script>
 
 <template>
@@ -161,9 +381,22 @@ onBeforeUnmount(releaseImage)
     @update:open="handleOpenChange"
     @ok="handleSave"
   >
-    <div class="editor-intro">拖动图片调整位置，拖动裁剪框边缘调整裁剪范围。</div>
+    <a-alert
+      v-if="collaborationStatus"
+      :type="collaborationStatus.type"
+      :message="collaborationStatus.message"
+      show-icon
+      class="collaboration-status"
+    />
+    <div class="editor-intro">
+      {{
+        collaborative && !isCurrentEditor
+          ? '当前为观看模式，编辑者的缩放和旋转操作会实时同步到这里。'
+          : '拖动图片调整位置，拖动裁剪框边缘调整裁剪范围。'
+      }}
+    </div>
     <a-spin :spinning="imageLoading" tip="图片加载中...">
-      <div class="cropper-stage">
+      <div class="cropper-stage" @wheel="handleEditorWheel">
         <VueCropper
           v-if="open && editorImageUrl"
           ref="cropperRef"
@@ -172,7 +405,10 @@ onBeforeUnmount(releaseImage)
           output-type="jpeg"
           :auto-crop="true"
           :center-box="true"
-          :can-scale="true"
+          :can-scale="!collaborative && !controlsDisabled"
+          :can-move="!controlsDisabled"
+          :can-move-box="!controlsDisabled"
+          :fixed-box="controlsDisabled"
           :info="true"
           :full="true"
           :max-img-size="4096"
@@ -196,19 +432,31 @@ onBeforeUnmount(releaseImage)
     />
     <div class="editor-toolbar">
       <a-space wrap>
-        <a-button :disabled="controlsDisabled" @click="cropperRef?.rotateLeft()">
+        <a-button
+          :disabled="controlsDisabled"
+          @click="handleLocalPictureEditAction(PICTURE_EDIT_ACTION_ENUM.ROTATE_LEFT)"
+        >
           <template #icon><UndoOutlined /></template>
           向左旋转
         </a-button>
-        <a-button :disabled="controlsDisabled" @click="cropperRef?.rotateRight()">
+        <a-button
+          :disabled="controlsDisabled"
+          @click="handleLocalPictureEditAction(PICTURE_EDIT_ACTION_ENUM.ROTATE_RIGHT)"
+        >
           <template #icon><RedoOutlined /></template>
           向右旋转
         </a-button>
-        <a-button :disabled="controlsDisabled" @click="cropperRef?.changeScale(1)">
+        <a-button
+          :disabled="controlsDisabled"
+          @click="handleLocalPictureEditAction(PICTURE_EDIT_ACTION_ENUM.ZOOM_IN)"
+        >
           <template #icon><ZoomInOutlined /></template>
           放大
         </a-button>
-        <a-button :disabled="controlsDisabled" @click="cropperRef?.changeScale(-1)">
+        <a-button
+          :disabled="controlsDisabled"
+          @click="handleLocalPictureEditAction(PICTURE_EDIT_ACTION_ENUM.ZOOM_OUT)"
+        >
           <template #icon><ZoomOutOutlined /></template>
           缩小
         </a-button>
@@ -235,6 +483,10 @@ onBeforeUnmount(releaseImage)
 </template>
 
 <style scoped>
+.collaboration-status {
+  margin-bottom: 12px;
+}
+
 .editor-intro {
   margin-bottom: 12px;
   color: #5e6d82;
