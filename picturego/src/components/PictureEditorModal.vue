@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  ExpandOutlined,
+  EditOutlined,
+  LogoutOutlined,
   RedoOutlined,
   ReloadOutlined,
   UndoOutlined,
@@ -11,7 +12,6 @@ import {
 } from '@ant-design/icons-vue'
 import { VueCropper } from 'vue-cropper'
 import 'vue-cropper/dist/index.css'
-import PictureOutPaintingModal from './PictureOutPaintingModal.vue'
 import {
   PICTURE_EDIT_ACTION_ENUM,
   PICTURE_EDIT_MESSAGE_TYPE_ENUM,
@@ -46,15 +46,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   save: [file: File]
-  'out-painting-applied': []
 }>()
-
-const outPaintingVisible = ref(false)
-
-function handleOutPaintingApplied() {
-  outPaintingVisible.value = false
-  emit('out-painting-applied')
-}
 
 const cropperRef = ref<CropperInstance | null>(null)
 const editorImageUrl = ref('')
@@ -66,19 +58,19 @@ const userStore = useUserStore()
 const collaborationState = ref<'closed' | 'connecting' | 'connected' | 'error'>('closed')
 const collaborationError = ref('')
 const editingUser = ref<UserVO | null>(null)
+// 是否已获得协同编辑权限（由服务端广播的 ENTER_EDIT 确认）
+const isEditing = ref(false)
+// 是否已点击「协同编辑」并正在申请/等待编辑权限
+const editRequested = ref(false)
 let pictureEditSocket: WebSocket | null = null
 let closingPictureEditSocket = false
 let pendingEditActions: PictureEditAction[] = []
 
-const isCurrentEditor = computed(() => {
-  if (!props.collaborative) return true
-  const loginUserId = userStore.loginUser?.id
-  return (
-    collaborationState.value === 'connected' &&
-    loginUserId !== undefined &&
-    editingUser.value?.id === String(loginUserId)
-  )
-})
+const isCurrentEditor = computed(
+  () =>
+    !props.collaborative ||
+    (collaborationState.value === 'connected' && isEditing.value),
+)
 
 const controlsDisabled = computed(
   () =>
@@ -87,6 +79,17 @@ const controlsDisabled = computed(
     props.saving ||
     generating.value ||
     (props.collaborative && !isCurrentEditor.value),
+)
+
+// 服务端为单编辑者锁：其他成员编辑期间，旁观者无法进入协同编辑
+const isOtherUserEditing = computed(
+  () => !!editingUser.value && !isOwnPictureEditUser(editingUser.value),
+)
+
+const collaborationButtonDisabled = computed(
+  () =>
+    collaborationState.value !== 'connected' ||
+    (!isEditing.value && isOtherUserEditing.value),
 )
 
 const collaborationStatus = computed(() => {
@@ -103,7 +106,7 @@ const collaborationStatus = computed(() => {
   if (isCurrentEditor.value) {
     return {
       type: 'success' as const,
-      message: '你正在编辑，缩放和旋转操作会实时同步给其他成员',
+      message: '你正在协同编辑中，缩放和旋转操作会实时同步给其他成员',
     }
   }
   if (editingUser.value) {
@@ -111,9 +114,15 @@ const collaborationStatus = computed(() => {
       editingUser.value.userName || editingUser.value.userAccount || '其他成员'
     return { type: 'warning' as const, message: `${editorName} 正在编辑，你当前只能观看` }
   }
+  if (editRequested.value) {
+    return {
+      type: 'info' as const,
+      message: '正在等待编辑权限，其他成员退出后会自动重新申请',
+    }
+  }
   return {
     type: 'info' as const,
-    message: '正在等待编辑权限，其他成员退出后会自动重新申请',
+    message: '旁观模式：正在接收其他成员的编辑操作，点击「协同编辑」参与编辑',
   }
 })
 
@@ -190,10 +199,20 @@ function handlePictureEditMessage(response: PictureEditResponseMessage) {
       break
     case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT:
       editingUser.value = response.user ?? null
+      if (isOwnPictureEditUser(response.user)) {
+        isEditing.value = true
+        editRequested.value = false
+      } else {
+        isEditing.value = false
+      }
       break
     case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT:
       editingUser.value = null
-      if (!isOwnPictureEditUser(response.user) && props.open) {
+      if (isOwnPictureEditUser(response.user)) {
+        isEditing.value = false
+        editRequested.value = false
+      } else if (editRequested.value && props.open) {
+        // 已点击「协同编辑」正在排队，编辑者退出后自动重新申请
         sendPictureEditMessage(pictureEditSocket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
       }
       break
@@ -210,15 +229,37 @@ function handlePictureEditMessage(response: PictureEditResponseMessage) {
 function closePictureEditWebSocket() {
   const socket = pictureEditSocket
   closingPictureEditSocket = true
-  if (socket && isCurrentEditor.value) {
+  if (socket && isEditing.value) {
     sendPictureEditMessage(socket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT)
   }
   pictureEditSocket = null
   editingUser.value = null
+  isEditing.value = false
+  editRequested.value = false
   collaborationState.value = 'closed'
   collaborationError.value = ''
   pendingEditActions = []
   socket?.close()
+}
+
+/** 点击「协同编辑」进入编辑，点击「退出编辑」退出编辑（连接保持） */
+function toggleCollaborativeEditing() {
+  if (!props.collaborative) return
+  if (isEditing.value) {
+    if (!sendPictureEditMessage(pictureEditSocket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT)) {
+      message.error('协同编辑连接不可用，无法退出编辑')
+      return
+    }
+    isEditing.value = false
+    editRequested.value = false
+    editingUser.value = null
+    return
+  }
+  if (!sendPictureEditMessage(pictureEditSocket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)) {
+    message.error('协同编辑连接不可用，无法进入协同编辑')
+    return
+  }
+  editRequested.value = true
 }
 
 function connectPictureEditWebSocket() {
@@ -240,7 +281,11 @@ function connectPictureEditWebSocket() {
   socket.onopen = () => {
     if (pictureEditSocket !== socket) return
     collaborationState.value = 'connected'
-    sendPictureEditMessage(socket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
+    // 打开浮窗只建立连接用于接收广播，不自动加入编辑；
+    // 仅当用户已点击「协同编辑」（等待中）时，连接重建后补发一次申请
+    if (editRequested.value) {
+      sendPictureEditMessage(socket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
+    }
   }
   socket.onmessage = (event) => {
     if (pictureEditSocket !== socket) return
@@ -260,6 +305,8 @@ function connectPictureEditWebSocket() {
     if (pictureEditSocket !== socket) return
     pictureEditSocket = null
     editingUser.value = null
+    isEditing.value = false
+    editRequested.value = false
     if (closingPictureEditSocket || !props.open) {
       collaborationState.value = 'closed'
       return
@@ -388,10 +435,25 @@ onBeforeUnmount(() => {
       show-icon
       class="collaboration-status"
     />
+    <div v-if="collaborative" class="collaboration-bar">
+      <a-button
+        :type="isEditing ? 'default' : 'primary'"
+        :disabled="collaborationButtonDisabled"
+        @click="toggleCollaborativeEditing"
+      >
+        <template #icon>
+          <LogoutOutlined v-if="isEditing" />
+          <EditOutlined v-else />
+        </template>
+        {{ isEditing ? '退出编辑' : '协同编辑' }}
+      </a-button>
+    </div>
     <div class="editor-intro">
       {{
         collaborative && !isCurrentEditor
-          ? '当前为观看模式，编辑者的缩放和旋转操作会实时同步到这里。'
+          ? isOtherUserEditing
+            ? '当前为观看模式，其他成员正在编辑，等待其退出后即可参与编辑。'
+            : '当前为观看模式，点击上方「协同编辑」可参与编辑，编辑者的缩放和旋转操作会实时同步到这里。'
           : '拖动图片调整位置，拖动裁剪框边缘调整裁剪范围。'
       }}
     </div>
@@ -464,27 +526,20 @@ onBeforeUnmount(() => {
           <template #icon><ReloadOutlined /></template>
           重置
         </a-button>
-        <a-button :disabled="controlsDisabled" @click="outPaintingVisible = true">
-          <template #icon><ExpandOutlined /></template>
-          AI扩图
-        </a-button>
       </a-space>
     </div>
   </a-modal>
-
-  <PictureOutPaintingModal
-    v-model:open="outPaintingVisible"
-    :picture-id="pictureId"
-    :space-id="spaceId"
-    :image-url="imageUrl"
-    :image-name="imageName"
-    @applied="handleOutPaintingApplied"
-  />
 </template>
 
 <style scoped>
 .collaboration-status {
   margin-bottom: 12px;
+}
+
+.collaboration-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 12px;
 }
 
 .editor-intro {

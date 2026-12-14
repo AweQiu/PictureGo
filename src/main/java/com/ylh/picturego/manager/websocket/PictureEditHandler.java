@@ -109,7 +109,7 @@ public class PictureEditHandler extends TextWebSocketHandler {
         }
         // 构造响应
         PictureEditResponseMessage pictureEditResponseMessage = PictureEditResponseMessage.builder()
-                .type(PictureEditMessageTypeEnum.INFO.getValue())
+                .type(PictureEditMessageTypeEnum.EXIT_EDIT.getValue())
                 .message("用户 " + user.getUserName() + " 退出编辑")
                 .user(UserVO.objToVo(user))
                 .build();

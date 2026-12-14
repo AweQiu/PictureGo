@@ -8,6 +8,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
+  ExpandOutlined,
 } from '@ant-design/icons-vue'
 import {
   deletePicture,
@@ -19,6 +20,7 @@ import {
 import { getSpaceVOById } from '../api/space'
 import PictureEditModal from '../components/PictureEditModal.vue'
 import PictureEditorModal from '../components/PictureEditorModal.vue'
+import PictureOutPaintingModal from '../components/PictureOutPaintingModal.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { PIC_REVIEW_STATUS } from '../constants/enums'
 import { isPublicSpaceId } from '../constants/space'
@@ -136,8 +138,11 @@ async function handleEditorSave(file: File) {
   }
 }
 
+// ---------- AI 扩图 ----------
+const outPaintingVisible = ref(false)
+
 async function handleOutPaintingApplied() {
-  imageEditorVisible.value = false
+  outPaintingVisible.value = false
   await fetchDetail()
 }
 
@@ -331,6 +336,10 @@ onMounted(() => {
               <template #icon><EditOutlined /></template>
               编辑图片
             </a-button>
+            <a-button @click="outPaintingVisible = true">
+              <template #icon><ExpandOutlined /></template>
+              AI 扩图
+            </a-button>
           </template>
           <a-popconfirm
             v-if="canDeletePicture"
@@ -403,7 +412,16 @@ onMounted(() => {
     :saving="imageEditorSaving"
     :collaborative="pictureSpace?.spaceType === 1"
     @save="handleEditorSave"
-    @out-painting-applied="handleOutPaintingApplied"
+  />
+
+  <PictureOutPaintingModal
+    v-if="picture"
+    v-model:open="outPaintingVisible"
+    :picture-id="picture.id"
+    :space-id="picture.spaceId"
+    :image-url="picture.url"
+    :image-name="picture.name"
+    @applied="handleOutPaintingApplied"
   />
 </template>
 
