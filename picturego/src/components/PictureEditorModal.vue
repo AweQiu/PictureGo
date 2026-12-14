@@ -161,6 +161,9 @@ function applyPictureEditAction(action: PictureEditAction) {
     case PICTURE_EDIT_ACTION_ENUM.ROTATE_RIGHT:
       cropper.rotateRight()
       break
+    case PICTURE_EDIT_ACTION_ENUM.RESET:
+      cropper.refresh()
+      break
   }
 }
 
@@ -522,7 +525,10 @@ onBeforeUnmount(() => {
           <template #icon><ZoomOutOutlined /></template>
           缩小
         </a-button>
-        <a-button :disabled="controlsDisabled" @click="cropperRef?.refresh()">
+        <a-button
+          :disabled="controlsDisabled"
+          @click="handleLocalPictureEditAction(PICTURE_EDIT_ACTION_ENUM.RESET)"
+        >
           <template #icon><ReloadOutlined /></template>
           重置
         </a-button>

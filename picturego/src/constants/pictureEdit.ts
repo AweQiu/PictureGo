@@ -19,6 +19,7 @@ export const PICTURE_EDIT_ACTION_ENUM = {
   ZOOM_OUT: 'ZOOM_OUT',
   ROTATE_LEFT: 'ROTATE_LEFT',
   ROTATE_RIGHT: 'ROTATE_RIGHT',
+  RESET: 'RESET',
 } as const
 
 export const PICTURE_EDIT_ACTION_MAP = {
@@ -26,6 +27,7 @@ export const PICTURE_EDIT_ACTION_MAP = {
   ZOOM_OUT: '缩小操作',
   ROTATE_LEFT: '左旋操作',
   ROTATE_RIGHT: '右旋操作',
+  RESET: '重置操作',
 } as const
 
 export type PictureEditMessageType =
