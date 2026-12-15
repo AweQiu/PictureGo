@@ -12,7 +12,7 @@ import org.springframework.web.socket.WebSocketSession;
 public class PictureEditEvent {
 
     /**
-     * 图片编辑请求消息
+     * 图片编辑请求消息（连接关闭事件时为 null）
      */
     private PictureEditRequestMessage pictureEditRequestMessage;
 
@@ -30,4 +30,9 @@ public class PictureEditEvent {
      * 图片ID
      */
     private Long pictureId;
+
+    /**
+     * 是否为连接关闭事件
+     */
+    private boolean connectionClosed;
 }

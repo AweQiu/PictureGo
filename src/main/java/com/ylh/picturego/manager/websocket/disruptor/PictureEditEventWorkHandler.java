@@ -1,17 +1,13 @@
 package com.ylh.picturego.manager.websocket.disruptor;
 
-import cn.hutool.json.JSONUtil;
 import com.lmax.disruptor.WorkHandler;
 import com.ylh.picturego.manager.websocket.PictureEditHandler;
 import com.ylh.picturego.manager.websocket.model.PictureEditMessageTypeEnum;
 import com.ylh.picturego.manager.websocket.model.PictureEditRequestMessage;
-import com.ylh.picturego.manager.websocket.model.PictureEditResponseMessage;
 import com.ylh.picturego.model.entity.User;
-import com.ylh.picturego.model.vo.UserVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
@@ -30,34 +26,52 @@ public class PictureEditEventWorkHandler implements WorkHandler<PictureEditEvent
      * @param pictureEditEvent 图片编辑事件
      */
     @Override
-    public void onEvent(PictureEditEvent pictureEditEvent) throws Exception {
-        PictureEditRequestMessage pictureEditRequestMessage = pictureEditEvent.getPictureEditRequestMessage();
+    public void onEvent(PictureEditEvent pictureEditEvent) {
         WebSocketSession session = pictureEditEvent.getSession();
         User user = pictureEditEvent.getUser();
         Long pictureId = pictureEditEvent.getPictureId();
-        // 获取消息类型
-        String type = pictureEditRequestMessage.getType();
-        PictureEditMessageTypeEnum messageType = PictureEditMessageTypeEnum.getEnumByValue(type);
-        // 根据消息类型进行处理
-        switch (messageType) {
-            case ENTER_EDIT:
-                pictureEditHandler.handleEnterEditMessage(pictureEditRequestMessage, session, user, pictureId);
-                break;
-            case EDIT_ACTION:
-                pictureEditHandler.handleEditActionMessage(pictureEditRequestMessage, session, user, pictureId);
-                break;
-            case EXIT_EDIT:
-                pictureEditHandler.handleExitEditMessage(pictureEditRequestMessage, session, user, pictureId);
-                break;
-            default:
-                // 其他消息类型，返回错误提示
-                PictureEditResponseMessage pictureEditResponseMessage = PictureEditResponseMessage.builder()
-                        .type(PictureEditMessageTypeEnum.ERROR.getValue())
-                        .message("无效的消息类型")
-                        .user(UserVO.objToVo(user))
-                        .build();
-                session.sendMessage(new TextMessage(JSONUtil.toJsonStr(pictureEditResponseMessage)));
-                break;
+        if (session == null || user == null || pictureId == null) {
+            return;
+        }
+        try {
+            // 连接关闭事件：只释放该会话持有的编辑锁，不要求会话仍处于打开状态
+            if (pictureEditEvent.isConnectionClosed()) {
+                pictureEditHandler.handleConnectionClosedMessage(session, user, pictureId);
+                return;
+            }
+            // 迟到的消息事件（会话已关闭）直接丢弃，避免关闭后又被重新写入编辑锁
+            if (!session.isOpen()) {
+                return;
+            }
+            PictureEditRequestMessage pictureEditRequestMessage = pictureEditEvent.getPictureEditRequestMessage();
+            if (pictureEditRequestMessage == null) {
+                return;
+            }
+            // 获取消息类型
+            PictureEditMessageTypeEnum messageType = PictureEditMessageTypeEnum.getEnumByValue(pictureEditRequestMessage.getType());
+            if (messageType == null) {
+                pictureEditHandler.sendErrorMessage(session, user, "无效的消息类型");
+                return;
+            }
+            // 根据消息类型进行处理
+            switch (messageType) {
+                case ENTER_EDIT:
+                    pictureEditHandler.handleEnterEditMessage(pictureEditRequestMessage, session, user, pictureId);
+                    break;
+                case EDIT_ACTION:
+                    pictureEditHandler.handleEditActionMessage(pictureEditRequestMessage, session, user, pictureId);
+                    break;
+                case EXIT_EDIT:
+                    pictureEditHandler.handleExitEditMessage(pictureEditRequestMessage, session, user, pictureId);
+                    break;
+                default:
+                    // 其他消息类型，返回错误提示
+                    pictureEditHandler.sendErrorMessage(session, user, "无效的消息类型");
+                    break;
+            }
+        } catch (Exception e) {
+            // 单条事件异常不能终止 Disruptor 消费线程
+            log.error("处理图片协同编辑事件失败，pictureId={}", pictureId, e);
         }
     }
 }

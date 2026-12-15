@@ -145,6 +145,14 @@ function isOwnPictureEditUser(user?: UserVO | null) {
   return loginUserId !== undefined && user?.id === String(loginUserId)
 }
 
+function showOtherUserNotification(response: PictureEditResponseMessage, content: string) {
+  if (!response.user || isOwnPictureEditUser(response.user)) return
+  message.info({
+    content,
+    key: `picture-edit-${response.type}-${response.user.id}`,
+  })
+}
+
 function applyPictureEditAction(action: PictureEditAction) {
   const cropper = cropperRef.value
   if (!cropper) return
@@ -200,25 +208,35 @@ function handlePictureEditMessage(response: PictureEditResponseMessage) {
     case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ERROR:
       message.error(response.message || '协同编辑操作失败')
       break
-    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT:
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT: {
       editingUser.value = response.user ?? null
-      if (isOwnPictureEditUser(response.user)) {
+      const isOwnUser = isOwnPictureEditUser(response.user)
+      if (isOwnUser) {
         isEditing.value = true
         editRequested.value = false
       } else {
         isEditing.value = false
+        const userName = response.user?.userName || response.user?.userAccount || '其他成员'
+        showOtherUserNotification(response, `用户 ${userName} 正在编辑`)
       }
       break
-    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT:
+    }
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EXIT_EDIT: {
       editingUser.value = null
-      if (isOwnPictureEditUser(response.user)) {
+      const isOwnUser = isOwnPictureEditUser(response.user)
+      if (isOwnUser) {
         isEditing.value = false
         editRequested.value = false
-      } else if (editRequested.value && props.open) {
-        // 已点击「协同编辑」正在排队，编辑者退出后自动重新申请
-        sendPictureEditMessage(pictureEditSocket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
+      } else {
+        const userName = response.user?.userName || response.user?.userAccount || '其他成员'
+        showOtherUserNotification(response, response.message || `用户 ${userName} 退出编辑`)
+        if (editRequested.value && props.open) {
+          // 已点击「协同编辑」正在排队，编辑者退出后自动重新申请
+          sendPictureEditMessage(pictureEditSocket, PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT)
+        }
       }
       break
+    }
     case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EDIT_ACTION: {
       if (response.user) editingUser.value = response.user
       if (!response.editAction || isOwnPictureEditUser(response.user)) return

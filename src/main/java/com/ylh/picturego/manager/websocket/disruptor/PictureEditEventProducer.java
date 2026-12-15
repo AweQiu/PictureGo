@@ -32,13 +32,40 @@ public class PictureEditEventProducer {
         RingBuffer<PictureEditEvent> ringBuffer = pictureEditEventDisruptor.getRingBuffer();
         // 获取到可以防止事件的位置
         long next = ringBuffer.next();
-        PictureEditEvent pictureEditEvent = ringBuffer.get(next);
-        pictureEditEvent.setPictureEditRequestMessage(pictureEditRequestMessage);
-        pictureEditEvent.setSession(session);
-        pictureEditEvent.setUser(user);
-        pictureEditEvent.setPictureId(pictureId);
-        // 发布事件
-        ringBuffer.publish(next);
+        try {
+            PictureEditEvent pictureEditEvent = ringBuffer.get(next);
+            pictureEditEvent.setPictureEditRequestMessage(pictureEditRequestMessage);
+            pictureEditEvent.setSession(session);
+            pictureEditEvent.setUser(user);
+            pictureEditEvent.setPictureId(pictureId);
+            pictureEditEvent.setConnectionClosed(false);
+        } finally {
+            // 发布事件
+            ringBuffer.publish(next);
+        }
+    }
+
+    /**
+     * 发布连接关闭事件。
+     * 与普通消息走同一个队列，保证同一图片的进入/退出/关闭事件按发布顺序处理。
+     *
+     * @param session WebSocket会话
+     * @param user 用户
+     * @param pictureId 图片ID
+     */
+    public void publishCloseEvent(WebSocketSession session, User user, Long pictureId) {
+        RingBuffer<PictureEditEvent> ringBuffer = pictureEditEventDisruptor.getRingBuffer();
+        long next = ringBuffer.next();
+        try {
+            PictureEditEvent pictureEditEvent = ringBuffer.get(next);
+            pictureEditEvent.setPictureEditRequestMessage(null);
+            pictureEditEvent.setSession(session);
+            pictureEditEvent.setUser(user);
+            pictureEditEvent.setPictureId(pictureId);
+            pictureEditEvent.setConnectionClosed(true);
+        } finally {
+            ringBuffer.publish(next);
+        }
     }
 
     /**
