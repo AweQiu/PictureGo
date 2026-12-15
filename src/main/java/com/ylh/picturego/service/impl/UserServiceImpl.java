@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ylh.picturego.common.EncryptUtil;
 import com.ylh.picturego.constant.UserConstant;
+import com.ylh.picturego.exception.BusinessException;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
 import com.ylh.picturego.manager.auth.StpKit;
@@ -26,6 +27,7 @@ import com.ylh.picturego.service.UserService;
 import com.ylh.picturego.mapper.UserMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -60,7 +62,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 .userAccount(userRegisterRequest.getUserAccount())
                 .userPassword(encryptedPassword)
                 .build();
-        this.save(newUser);
+        try {
+            this.save(newUser);
+        } catch (DuplicateKeyException e) {
+            // 并发注册时由数据库唯一索引兜底
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户账号已存在");
+        }
         return newUser.getId();
     }
 
@@ -142,8 +149,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         // 设置默认密码
         String originPassword = EncryptUtil.getEncryptPassword(UserConstant.DEFAULT_USER_PASSWORD, "PasswordSalt");
         user.setUserPassword(originPassword);
+        // 账号唯一性校验（仅未删除的用户）
+        QueryWrapper<User> accountWrapper = new QueryWrapper<>();
+        accountWrapper.eq("userAccount", user.getUserAccount());
+        ThrowUtils.throwIf(this.baseMapper.selectCount(accountWrapper) > 0, ErrorCode.PARAMS_ERROR, "用户账号已存在");
         // 保存用户
-        boolean result = this.save(user);
+        boolean result;
+        try {
+            result = this.save(user);
+        } catch (DuplicateKeyException e) {
+            // 并发新增时由数据库唯一索引兜底
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户账号已存在");
+        }
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "用户添加失败");
         return user.getId();
     }
@@ -177,7 +194,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             UserRoleEnum targetRole = UserRoleEnum.getEnumByValue(targetUser.getUserRole());
             ThrowUtils.throwIf(
                     loginRole == null || targetRole == null || loginRole.getLevel() <= targetRole.getLevel(),
-                    ErrorCode.NO_AUTH_ERROR, "无权限修改该用户的角色");
+                ErrorCode.NO_AUTH_ERROR, "无权限修改该用户的角色");
+        }
+        // 修改账号时校验唯一性（仅未删除用户），避免与活跃用户重复
+        String newAccount = userUpdateRequest.getUserAccount();
+        if (StrUtil.isNotBlank(newAccount) && !newAccount.equals(targetUser.getUserAccount())) {
+            QueryWrapper<User> accountWrapper = new QueryWrapper<>();
+            accountWrapper.eq("userAccount", newAccount);
+            accountWrapper.ne("id", userUpdateRequest.getId());
+            ThrowUtils.throwIf(this.baseMapper.selectCount(accountWrapper) > 0, ErrorCode.PARAMS_ERROR, "用户账号已存在");
         }
         User user = new User();
         BeanUtil.copyProperties(userUpdateRequest, user);
@@ -261,7 +286,5 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return loginRole.getLevel() > targetRole.getLevel();
     }
 }
-
-
 
 

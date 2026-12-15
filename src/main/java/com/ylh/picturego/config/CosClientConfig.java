@@ -11,6 +11,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Configuration
 @ConfigurationProperties(prefix = "cos.client")
 @Data
@@ -20,6 +23,11 @@ public class CosClientConfig {
      * 域名
      */
     String host;
+
+    /**
+     * 额外/历史访问域名（例如旧自定义域名），用于识别历史图片 URL
+     */
+    List<String> extraHosts = new ArrayList<>();
 
     /**
      * 区域

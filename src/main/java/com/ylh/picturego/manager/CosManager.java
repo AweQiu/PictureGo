@@ -1,5 +1,6 @@
 package com.ylh.picturego.manager;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import com.qcloud.cos.COSClient;
@@ -15,8 +16,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 通用上传/下载
@@ -140,28 +145,81 @@ public class CosManager {
         cosClient.deleteObject(cosClientConfig.getBucket(), key);
     }
 
-//    /**
-//     * 删除对象
-//     *
-//     * @param key 对象键
-//     */
-//    public void deleteObject(String key) {
-//        cosClient.deleteObject(cosClientConfig.getBucket(), key);
-//    }
-
     /**
      * 根据url删除对象
+     * <p>图片URL可能来自当前配置的访问域名，也可能来自历史遗留的 COS 默认域名，
+     * 因此按「主机名是否属于本桶」判断，再取 URL 的 path 作为对象键。</p>
      *
      * @param url 对象url
      */
     public void deleteObjectByUrl(String url) {
-        String host = cosClientConfig.getHost();
-        if (StrUtil.isBlank(url) || StrUtil.isBlank(host) || !url.startsWith(host)) {
-            return; // 非本桶地址，跳过
+        String key = resolveObjectKey(url);
+        if (StrUtil.isBlank(key)) {
+            return;
         }
-        String key = StrUtil.removePrefix(url.substring(host.length()), "/");
-        if (StrUtil.isNotBlank(key)) {
-            cosClient.deleteObject(cosClientConfig.getBucket(), key);
+        cosClient.deleteObject(cosClientConfig.getBucket(), key);
+    }
+
+    /**
+     * 从本桶可识别的 URL 中解析对象键
+     *
+     * @param url 对象url
+     * @return 对象键；不是本桶地址或无 path 时返回 null
+     */
+    private String resolveObjectKey(String url) {
+        if (StrUtil.isBlank(url)) {
+            return null;
+        }
+        URI uri;
+        try {
+            uri = new URI(url.trim());
+        } catch (URISyntaxException e) {
+            log.warn("解析对象URL失败: {}", url, e);
+            return null;
+        }
+        String urlHost = uri.getHost();
+        if (StrUtil.isBlank(urlHost) || !isOwnedHost(urlHost)) {
+            return null; // 非本桶地址，跳过
+        }
+        String path = uri.getPath();
+        if (StrUtil.isBlank(path)) {
+            return null;
+        }
+        String key = StrUtil.removePrefix(path, "/");
+        return StrUtil.isNotBlank(key) ? key : null;
+    }
+
+    /**
+     * 判断主机名是否属于本桶：当前访问域名 + 历史/额外域名 + 桶的 COS 默认域名
+     */
+    private boolean isOwnedHost(String host) {
+        Set<String> ownedHosts = new HashSet<>();
+        ownedHosts.add(extractHost(cosClientConfig.getHost()));
+        if (CollUtil.isNotEmpty(cosClientConfig.getExtraHosts())) {
+            for (String extraHost : cosClientConfig.getExtraHosts()) {
+                ownedHosts.add(extractHost(extraHost));
+            }
+        }
+        if (StrUtil.isNotBlank(cosClientConfig.getBucket()) && StrUtil.isNotBlank(cosClientConfig.getRegion())) {
+            ownedHosts.add(cosClientConfig.getBucket() + ".cos." + cosClientConfig.getRegion() + ".myqcloud.com");
+        }
+        return ownedHosts.stream()
+                .filter(StrUtil::isNotBlank)
+                .anyMatch(ownedHost -> ownedHost.equalsIgnoreCase(host));
+    }
+
+    /**
+     * 从域名配置（可带协议）中提取主机名
+     */
+    private String extractHost(String hostOrUrl) {
+        if (StrUtil.isBlank(hostOrUrl)) {
+            return null;
+        }
+        try {
+            String url = hostOrUrl.contains("://") ? hostOrUrl : "https://" + hostOrUrl;
+            return new URI(url).getHost();
+        } catch (URISyntaxException e) {
+            return null;
         }
     }
 }

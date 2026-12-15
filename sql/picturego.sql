@@ -11,7 +11,7 @@
  Target Server Version : 80027
  File Encoding         : 65001
 
- Date: 06/12/2026 14:07:56
+ Date: 16/12/2026 02:38:53
 */
 
 SET NAMES utf8mb4;
@@ -40,7 +40,7 @@ CREATE TABLE `picture`  (
   `picFormat` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '图片格式',
   `picColor` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '图片主色调',
   `userId` bigint NOT NULL COMMENT '创建用户id',
-  `spaceId` bigint NULL DEFAULT NULL COMMENT '空间id（为空表示公共空间）',
+  `spaceId` bigint NOT NULL DEFAULT 0 COMMENT '空间id（为0表示公共空间）',
   `createTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `editTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '编辑时间',
   `updateTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -52,7 +52,7 @@ CREATE TABLE `picture`  (
   INDEX `idx_tags`(`tags` ASC) USING BTREE COMMENT '基于标签查询',
   INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '基于用户id查询',
   INDEX `idx_spaceId`(`spaceId` ASC) USING BTREE COMMENT '基于空间id查询'
-) ENGINE = InnoDB AUTO_INCREMENT = 2125311250522005506 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '图片表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2130623614670708738 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '图片表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for space
@@ -77,7 +77,7 @@ CREATE TABLE `space`  (
   INDEX `idx_spaceName`(`spaceName` ASC) USING BTREE COMMENT '提升基于空间名称的查询效率',
   INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '提升基于用户的查询效率',
   INDEX `idx_spaceType`(`spaceType` ASC) USING BTREE COMMENT '提升基于空间类型查询的效率'
-) ENGINE = InnoDB AUTO_INCREMENT = 2129457406806065155 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '空间表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2132904350133002243 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '空间表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for space_user
@@ -94,7 +94,7 @@ CREATE TABLE `space_user`  (
   UNIQUE INDEX `uk_spaceId_userId`(`spaceId` ASC, `userId` ASC) USING BTREE COMMENT '唯一索引：用户在空间中只能有一个角色',
   INDEX `idx_spaceId`(`spaceId` ASC) USING BTREE COMMENT '提升按空间查询的性能',
   INDEX `idx_userId`(`userId` ASC) USING BTREE COMMENT '提升按用户查询的性能'
-) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 7 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for user
@@ -103,6 +103,7 @@ DROP TABLE IF EXISTS `user`;
 CREATE TABLE `user`  (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '唯一标识',
   `userAccount` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '用户账号',
+  `activeUserAccount` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci GENERATED ALWAYS AS (if((`isDelete` = 0),`userAccount`,NULL)) STORED COMMENT '未删除时等于用户账号，用于唯一约束' NULL,
   `userPassword` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '用户密码',
   `userName` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '用户昵称',
   `userAvatar` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '用户头像',
@@ -113,7 +114,7 @@ CREATE TABLE `user`  (
   `updateTime` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `isDelete` int NOT NULL DEFAULT 0 COMMENT '逻辑删除',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_userAccount`(`userAccount` ASC) USING BTREE,
+  UNIQUE INDEX `uk_activeUserAccount`(`activeUserAccount` ASC) USING BTREE,
   INDEX `idx_userName`(`userName` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 2116779324131577859 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户表' ROW_FORMAT = Dynamic;
 

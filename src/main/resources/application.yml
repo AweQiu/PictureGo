@@ -50,6 +50,8 @@ mybatis-plus:
 cos:
   client:
     host: ${COS_HOST}
+    # 可选：额外/历史访问域名，多个用逗号分隔，用于删除历史图片时识别 URL
+    extraHosts: ${COS_EXTRA_HOSTS}
     secretId: ${COS_SECRET_ID}
     secretKey: ${COS_SECRET_KEY}
     region: ${COS_REGION}
