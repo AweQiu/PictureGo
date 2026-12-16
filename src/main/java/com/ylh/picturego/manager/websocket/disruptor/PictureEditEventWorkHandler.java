@@ -34,6 +34,11 @@ public class PictureEditEventWorkHandler implements WorkHandler<PictureEditEvent
             return;
         }
         try {
+            // 连接建立事件：同步编辑历史、登记会话并广播加入（由队列顺序处理，避免与编辑动作乱序）
+            if (pictureEditEvent.isConnectionOpened()) {
+                pictureEditHandler.handleConnectionOpenedMessage(session, user, pictureId);
+                return;
+            }
             // 连接关闭事件：只释放该会话持有的编辑锁，不要求会话仍处于打开状态
             if (pictureEditEvent.isConnectionClosed()) {
                 pictureEditHandler.handleConnectionClosedMessage(session, user, pictureId);

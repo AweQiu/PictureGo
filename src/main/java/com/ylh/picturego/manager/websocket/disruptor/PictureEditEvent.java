@@ -35,4 +35,9 @@ public class PictureEditEvent {
      * 是否为连接关闭事件
      */
     private boolean connectionClosed;
+
+    /**
+     * 是否为连接建立事件（由 Disruptor 队列顺序处理，保证历史快照与增量广播不乱序）
+     */
+    private boolean connectionOpened;
 }

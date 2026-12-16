@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
   EditOutlined,
@@ -52,6 +52,8 @@ const cropperRef = ref<CropperInstance | null>(null)
 const editorImageUrl = ref('')
 const imageLoading = ref(false)
 const imageLoadFailed = ref(false)
+// 图片是否已加载完成（cropper 就绪），未就绪时收到的编辑动作/历史统一进入待回放队列
+const imageReady = ref(false)
 const generating = ref(false)
 const editorError = ref('')
 const userStore = useUserStore()
@@ -65,6 +67,10 @@ const editRequested = ref(false)
 let pictureEditSocket: WebSocket | null = null
 let closingPictureEditSocket = false
 let pendingEditActions: PictureEditAction[] = []
+// 是否正在回放待处理动作（历史回放期间新到的实时广播也进入队列，保证按序执行）
+let replaying = false
+// 已应用的最新编辑序号，用于对 SYNC_EDIT 与后续广播去重
+let lastEditSeq = 0
 
 const isCurrentEditor = computed(
   () =>
@@ -137,6 +143,7 @@ function releaseImage() {
     objectUrl = ''
   }
   editorImageUrl.value = ''
+  imageReady.value = false
   pendingEditActions = []
 }
 
@@ -170,6 +177,8 @@ function applyPictureEditAction(action: PictureEditAction) {
       cropper.rotateRight()
       break
     case PICTURE_EDIT_ACTION_ENUM.RESET:
+      // refresh 会异步重载图片，重载完成前收到的编辑动作进入待回放队列
+      imageReady.value = false
       cropper.refresh()
       break
   }
@@ -209,6 +218,9 @@ function handlePictureEditMessage(response: PictureEditResponseMessage) {
       message.error(response.message || '协同编辑操作失败')
       break
     case PICTURE_EDIT_MESSAGE_TYPE_ENUM.ENTER_EDIT: {
+      // 新编辑者接管后序号可能从头计数（保存/删除会清空历史并删除序号键），
+      // 此时重置去重水位，避免后续广播被误判为重复动作而丢弃
+      lastEditSeq = 0
       editingUser.value = response.user ?? null
       const isOwnUser = isOwnPictureEditUser(response.user)
       if (isOwnUser) {
@@ -238,12 +250,54 @@ function handlePictureEditMessage(response: PictureEditResponseMessage) {
       break
     }
     case PICTURE_EDIT_MESSAGE_TYPE_ENUM.EDIT_ACTION: {
+      // 序号去重：已应用过的动作（例如历史快照中已包含）不再重复执行
+      if (typeof response.seq === 'number') {
+        if (response.seq <= lastEditSeq) return
+        lastEditSeq = response.seq
+      }
       if (response.user) editingUser.value = response.user
       if (!response.editAction || isOwnPictureEditUser(response.user)) return
-      if (cropperRef.value) applyPictureEditAction(response.editAction)
+      if (imageReady.value && cropperRef.value && !replaying) {
+        applyPictureEditAction(response.editAction)
+      }
       else pendingEditActions.push(response.editAction)
       break
     }
+    case PICTURE_EDIT_MESSAGE_TYPE_ENUM.SYNC_EDIT: {
+      // 连接建立时的历史快照：先记录序号，再按执行顺序重放
+      if (typeof response.seq === 'number') lastEditSeq = response.seq
+      const historyActions = (response.history ?? []).map((record) => record.editAction)
+      if (!historyActions.length) break
+      pendingEditActions.push(...historyActions)
+      if (imageReady.value) void replayPendingEditActions()
+      break
+    }
+  }
+}
+
+// 回放间隔：模拟真实点击节奏，让 vue-cropper 的 rotate watcher（goAutoCrop）等内部状态先结算
+const REPLAY_ACTION_DELAY_MS = 60
+
+async function replayPendingEditActions() {
+  if (replaying) return
+  replaying = true
+  try {
+    // 等 vue-cropper 完成 img-load 后的首次自动裁剪框布局（goAutoCrop → nextTick moveCrop），
+    // 否则第一步动作（如 ZOOM_IN）会在 cropOffsert 仍为 0 时结算，导致图片 x/y 偏移与实时不一致
+    await nextTick()
+    await new Promise((resolve) => window.setTimeout(resolve, REPLAY_ACTION_DELAY_MS))
+    while (imageReady.value && pendingEditActions.length > 0) {
+      const action = pendingEditActions.shift() as PictureEditAction
+      applyPictureEditAction(action)
+      if (action === PICTURE_EDIT_ACTION_ENUM.RESET) {
+        // RESET 会异步重载图片，等 img-load 再次触发后继续回放剩余动作
+        return
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, REPLAY_ACTION_DELAY_MS))
+      await nextTick()
+    }
+  } finally {
+    replaying = false
   }
 }
 
@@ -260,6 +314,7 @@ function closePictureEditWebSocket() {
   collaborationState.value = 'closed'
   collaborationError.value = ''
   pendingEditActions = []
+  lastEditSeq = 0
   socket?.close()
 }
 
@@ -380,9 +435,18 @@ function handleImageLoad(status: unknown) {
     editorError.value = '图片加载失败，请检查图片链接或跨域访问配置'
     return
   }
+  if (replaying) {
+    imageReady.value = true
+    return
+  }
   const actions = pendingEditActions
-  pendingEditActions = []
-  actions.forEach(applyPictureEditAction)
+  if (actions.length === 0) {
+    imageReady.value = true
+    return
+  }
+  imageReady.value = true
+  // 保持队列交由回放循环逐个消费（RESET 等异步动作依赖 img-load 再次触发）
+  void replayPendingEditActions()
 }
 
 watch(

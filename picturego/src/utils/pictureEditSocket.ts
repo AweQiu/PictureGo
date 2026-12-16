@@ -2,6 +2,7 @@ import {
   PICTURE_EDIT_ACTION_ENUM,
   PICTURE_EDIT_MESSAGE_TYPE_ENUM,
   type PictureEditAction,
+  type PictureEditActionRecord,
   type PictureEditMessageType,
   type PictureEditRequestMessage,
   type PictureEditResponseMessage,
@@ -32,6 +33,38 @@ function isPictureEditUser(value: unknown): value is UserVO {
   )
 }
 
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+function isPictureEditActionRecord(value: unknown): value is PictureEditActionRecord {
+  if (!isRecord(value) || !isPictureEditAction(value.editAction)) return false
+  if (value.seq !== undefined && !isNonNegativeInteger(value.seq)) return false
+  if (
+    value.userId !== undefined &&
+    value.userId !== null &&
+    typeof value.userId !== 'string'
+  ) {
+    return false
+  }
+  if (
+    value.userName !== undefined &&
+    value.userName !== null &&
+    typeof value.userName !== 'string'
+  ) {
+    return false
+  }
+  if (
+    value.ts !== undefined &&
+    value.ts !== null &&
+    typeof value.ts !== 'number' &&
+    typeof value.ts !== 'string'
+  ) {
+    return false
+  }
+  return true
+}
+
 export function parsePictureEditResponseMessage(data: unknown): PictureEditResponseMessage {
   if (typeof data !== 'string') throw new Error('协同编辑消息格式无效')
   const parsed: unknown = JSON.parse(data)
@@ -55,11 +88,23 @@ export function parsePictureEditResponseMessage(data: unknown): PictureEditRespo
   if (parsed.user !== undefined && parsed.user !== null && !isPictureEditUser(parsed.user)) {
     throw new Error('协同编辑用户信息格式无效')
   }
+  if (parsed.seq !== undefined && parsed.seq !== null && !isNonNegativeInteger(parsed.seq)) {
+    throw new Error('协同编辑消息序号格式无效')
+  }
+  if (parsed.history !== undefined && parsed.history !== null) {
+    if (!Array.isArray(parsed.history) || !parsed.history.every(isPictureEditActionRecord)) {
+      throw new Error('协同编辑历史记录格式无效')
+    }
+  }
   return {
     type: parsed.type,
     ...(typeof parsed.message === 'string' ? { message: parsed.message } : {}),
     ...(isPictureEditAction(parsed.editAction) ? { editAction: parsed.editAction } : {}),
     ...(isPictureEditUser(parsed.user) ? { user: parsed.user } : {}),
+    ...(isNonNegativeInteger(parsed.seq) ? { seq: parsed.seq } : {}),
+    ...(Array.isArray(parsed.history)
+      ? { history: parsed.history as PictureEditActionRecord[] }
+      : {}),
   }
 }
 

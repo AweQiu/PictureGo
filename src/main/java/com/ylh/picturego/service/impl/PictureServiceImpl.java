@@ -28,6 +28,7 @@ import com.ylh.picturego.manager.cache.MultiLevelCache;
 import com.ylh.picturego.manager.upload.FilePictureUpload;
 import com.ylh.picturego.manager.upload.PictureUploadTemplate;
 import com.ylh.picturego.manager.upload.UrlPictureUpload;
+import com.ylh.picturego.manager.websocket.PictureEditHistoryService;
 import com.ylh.picturego.model.dto.file.UploadPictureResult;
 import com.ylh.picturego.model.dto.picture.*;
 import com.ylh.picturego.model.entity.Picture;
@@ -106,6 +107,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
 
     @Resource
     private AliYunAiApi aliYunAiApi;
+
+    @Resource
+    private PictureEditHistoryService pictureEditHistoryService;
 
     @Override
     public void validPicture(Picture picture) {
@@ -240,6 +244,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         if (oldPicture != null) {
             this.clearPictureFile(oldPicture);
         }
+        // 图片内容已变更（重传/AI扩图/保存编辑）：清空未保存的协同编辑历史，后续进入者从新图开始
+        if (isUpdate) {
+            pictureEditHistoryService.clear(picId);
+        }
         return PictureVO.objToVo(newPicture);
     }
 
@@ -275,6 +283,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         });
         // 清理图片文件
         this.clearPictureFile(oldPicture);
+        // 图片已删除：同步清理协同编辑历史
+        pictureEditHistoryService.clear(pictureId);
     }
 
     @Override
@@ -875,6 +885,5 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         }
     }
 }
-
 
 

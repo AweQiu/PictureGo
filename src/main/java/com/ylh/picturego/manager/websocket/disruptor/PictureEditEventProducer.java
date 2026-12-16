@@ -39,8 +39,34 @@ public class PictureEditEventProducer {
             pictureEditEvent.setUser(user);
             pictureEditEvent.setPictureId(pictureId);
             pictureEditEvent.setConnectionClosed(false);
+            pictureEditEvent.setConnectionOpened(false);
         } finally {
             // 发布事件
+            ringBuffer.publish(next);
+        }
+    }
+
+    /**
+     * 发布连接建立事件。
+     * 与消息、关闭事件走同一个队列，保证「历史快照 + 增量广播」按顺序处理：
+     * 之前处理的编辑动作进入快照，之后处理的编辑动作实时广播给新会话，不重不漏。
+     *
+     * @param session WebSocket会话
+     * @param user 用户
+     * @param pictureId 图片ID
+     */
+    public void publishConnectEvent(WebSocketSession session, User user, Long pictureId) {
+        RingBuffer<PictureEditEvent> ringBuffer = pictureEditEventDisruptor.getRingBuffer();
+        long next = ringBuffer.next();
+        try {
+            PictureEditEvent pictureEditEvent = ringBuffer.get(next);
+            pictureEditEvent.setPictureEditRequestMessage(null);
+            pictureEditEvent.setSession(session);
+            pictureEditEvent.setUser(user);
+            pictureEditEvent.setPictureId(pictureId);
+            pictureEditEvent.setConnectionClosed(false);
+            pictureEditEvent.setConnectionOpened(true);
+        } finally {
             ringBuffer.publish(next);
         }
     }
@@ -63,6 +89,7 @@ public class PictureEditEventProducer {
             pictureEditEvent.setUser(user);
             pictureEditEvent.setPictureId(pictureId);
             pictureEditEvent.setConnectionClosed(true);
+            pictureEditEvent.setConnectionOpened(false);
         } finally {
             ringBuffer.publish(next);
         }

@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * 图片编辑响应消息
  */
@@ -34,5 +36,14 @@ public class PictureEditResponseMessage {
      * 用户信息
      */
     private UserVO user;
-}
 
+    /**
+     * 消息序号（EDIT_ACTION / SYNC_EDIT 使用），同一图片内单调递增，用于客户端去重与排序
+     */
+    private Integer seq;
+
+    /**
+     * 编辑历史（仅 SYNC_EDIT 使用），按执行顺序排列
+     */
+    private List<PictureEditActionRecord> history;
+}

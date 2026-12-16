@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.ylh.picturego.manager.websocket.disruptor.PictureEditEventProducer;
 import com.ylh.picturego.manager.websocket.model.PictureEditActionEnum;
+import com.ylh.picturego.manager.websocket.model.PictureEditHistorySnapshot;
 import com.ylh.picturego.manager.websocket.model.PictureEditMessageTypeEnum;
 import com.ylh.picturego.manager.websocket.model.PictureEditRequestMessage;
 import com.ylh.picturego.manager.websocket.model.PictureEditResponseMessage;
@@ -41,6 +42,9 @@ public class PictureEditHandler extends TextWebSocketHandler {
     @Lazy
     private PictureEditEventProducer pictureEditEventProducer;
 
+    @Resource
+    private PictureEditHistoryService pictureEditHistoryService;
+
     // 每张图片的编辑状态，Key：图片ID，Value：正在编辑的会话（用户ID + 会话ID）
     private final Map<Long, EditorSession> pictureEditingUsers = new ConcurrentHashMap<>();
 
@@ -71,27 +75,13 @@ public class PictureEditHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         super.afterConnectionEstablished(session);
-        // 保存会话到集合
+        // 连接建立也通过 Disruptor 队列顺序处理，保证新会话「历史快照 + 后续增量」不重不漏
         User user = (User) session.getAttributes().get("user");
         Long pictureId = (Long) session.getAttributes().get("pictureId");
-        addSession(pictureId, session);
-        // 清理已失效的编辑者，并把当前编辑状态同步给新连接
-        EditorSession activeEditor = getActiveEditor(pictureId);
-        if (activeEditor != null) {
-            sendToSession(pictureId, session, PictureEditResponseMessage.builder()
-                    .type(PictureEditMessageTypeEnum.ENTER_EDIT.getValue())
-                    .message("用户 " + activeEditor.user().getUserName() + " 正在编辑")
-                    .user(activeEditor.user())
-                    .build());
+        if (user == null || pictureId == null) {
+            return;
         }
-        // 构造响应，发送加入编辑的消息通知
-        PictureEditResponseMessage pictureEditResponseMessage = PictureEditResponseMessage.builder()
-                .type(PictureEditMessageTypeEnum.INFO.getValue())
-                .message("用户 " + user.getUserName() + " 加入编辑")
-                .user(UserVO.objToVo(user))
-                .build();
-        // 广播消息给所有编辑该图片的用户
-        broadcastToPicture(pictureId, pictureEditResponseMessage);
+        pictureEditEventProducer.publishConnectEvent(session, user, pictureId);
     }
 
     /**
@@ -130,9 +120,52 @@ public class PictureEditHandler extends TextWebSocketHandler {
         if (user == null || pictureId == null) {
             return;
         }
-        // 先移除会话，再通过队列投递关闭事件，保证与进入/退出/编辑消息按顺序处理
-        removeSession(pictureId, session);
+        // 通过队列投递关闭事件（会话移除、编辑锁释放、历史清理都在队列中按顺序处理，避免与连接建立事件竞态）
         pictureEditEventProducer.publishCloseEvent(session, user, pictureId);
+    }
+
+    /**
+     * 处理连接建立事件：同步编辑历史、登记会话、补发当前编辑者并广播加入
+     * <p>
+     * 由 Disruptor 单消费线程顺序调用：在此之前处理的编辑动作已在 Redis 历史中，会随 SYNC_EDIT 一次性下发；
+     * 在此之后处理的编辑动作会实时广播。新会话到达顺序固定为 SYNC_EDIT ->（可选）ENTER_EDIT -> INFO。
+     *
+     * @param session   会话
+     * @param user      用户
+     * @param pictureId 图片ID
+     */
+    public void handleConnectionOpenedMessage(WebSocketSession session, User user, Long pictureId) throws IOException {
+        if (session == null || !session.isOpen() || user == null || pictureId == null) {
+            return;
+        }
+        // 清理已失效的编辑者，避免陈旧锁阻塞进入
+        EditorSession activeEditor = getActiveEditor(pictureId);
+        // 登记会话
+        addSession(pictureId, session);
+        // 发送编辑历史快照
+        PictureEditHistorySnapshot snapshot = pictureEditHistoryService.getHistory(pictureId);
+        sendToSession(pictureId, session, PictureEditResponseMessage.builder()
+                .type(PictureEditMessageTypeEnum.SYNC_EDIT.getValue())
+                .message("同步编辑历史")
+                .seq(snapshot.getSeq())
+                .history(snapshot.getHistory())
+                .build());
+        // 同步当前编辑状态
+        if (activeEditor != null && isSessionTracked(pictureId, session)) {
+            sendToSession(pictureId, session, PictureEditResponseMessage.builder()
+                    .type(PictureEditMessageTypeEnum.ENTER_EDIT.getValue())
+                    .message("用户 " + activeEditor.user().getUserName() + " 正在编辑")
+                    .user(activeEditor.user())
+                    .build());
+        }
+        // 构造响应，发送加入编辑的消息通知
+        PictureEditResponseMessage pictureEditResponseMessage = PictureEditResponseMessage.builder()
+                .type(PictureEditMessageTypeEnum.INFO.getValue())
+                .message("用户 " + user.getUserName() + " 加入编辑")
+                .user(UserVO.objToVo(user))
+                .build();
+        // 广播消息给所有编辑该图片的用户
+        broadcastToPicture(pictureId, pictureEditResponseMessage);
     }
 
     /**
@@ -149,6 +182,8 @@ public class PictureEditHandler extends TextWebSocketHandler {
         }
         // 先清理失效的编辑者，避免陈旧锁阻塞进入
         getActiveEditor(pictureId);
+        // 进入编辑视为活跃，延长编辑历史存活时间
+        pictureEditHistoryService.touch(pictureId);
         EditorSession requested = new EditorSession(user.getId(), session.getId(), UserVO.objToVo(user));
         AtomicBoolean granted = new AtomicBoolean(false);
         pictureEditingUsers.compute(pictureId, (pid, existing) -> {
@@ -201,12 +236,15 @@ public class PictureEditHandler extends TextWebSocketHandler {
             log.error("无效的编辑动作：{}", editAction);
             return;
         }
+        // 记录编辑历史（RESET 会清空历史并保留自增序号）；Redis 异常时降级为无历史，不阻断广播
+        Integer seq = pictureEditHistoryService.append(pictureId, editActionType, user);
         // 构造发送通知消息
         PictureEditResponseMessage pictureEditResponseMessage = PictureEditResponseMessage.builder()
                 .type(PictureEditMessageTypeEnum.EDIT_ACTION.getValue())
                 .message("用户 " + user.getUserName() + " 执行了 " + editActionType.getText() + " 操作")
                 .editAction(editAction)
                 .user(UserVO.objToVo(user))
+                .seq(seq)
                 .build();
         // 广播消息给所有编辑该图片的用户（除当前正在编辑的会话外，防止重复发送编辑消息）
         broadcastToPicture(pictureId, pictureEditResponseMessage, session);
@@ -233,6 +271,8 @@ public class PictureEditHandler extends TextWebSocketHandler {
         if (exited != null) {
             // 构造响应，发送退出编辑的消息通知
             broadcastExitEdit(pictureId, exited.user());
+            // 退出编辑不清空历史：窗口未关时后续进入者仍可续接；同时延长历史存活时间
+            pictureEditHistoryService.touch(pictureId);
         }
     }
 
@@ -244,7 +284,13 @@ public class PictureEditHandler extends TextWebSocketHandler {
      * @param pictureId 图片ID
      */
     public void handleConnectionClosedMessage(WebSocketSession session, User user, Long pictureId) throws IOException {
+        // 会话移除放在队列中处理，保证连接建立/关闭事件按顺序生效
+        removeSession(pictureId, session);
         handleExitEditMessage(null, session, user, pictureId);
+        // 最后一个编辑会话关闭：未保存的编辑历史作废，下次打开从原图开始
+        if (!hasSessions(pictureId)) {
+            pictureEditHistoryService.clear(pictureId);
+        }
     }
 
     /**
@@ -315,6 +361,13 @@ public class PictureEditHandler extends TextWebSocketHandler {
         }
         Set<WebSocketSession> sessionSet = pictureSessions.get(pictureId);
         return sessionSet != null && sessionSet.contains(session);
+    }
+
+    /**
+     * 是否仍有编辑该图片的在线会话
+     */
+    private boolean hasSessions(Long pictureId) {
+        return CollUtil.isNotEmpty(pictureSessions.get(pictureId));
     }
 
     /**

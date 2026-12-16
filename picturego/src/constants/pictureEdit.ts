@@ -4,6 +4,7 @@ export const PICTURE_EDIT_MESSAGE_TYPE_ENUM = {
   ENTER_EDIT: 'ENTER_EDIT',
   EXIT_EDIT: 'EXIT_EDIT',
   EDIT_ACTION: 'EDIT_ACTION',
+  SYNC_EDIT: 'SYNC_EDIT',
 } as const
 
 export const PICTURE_EDIT_MESSAGE_TYPE_MAP = {
@@ -12,6 +13,7 @@ export const PICTURE_EDIT_MESSAGE_TYPE_MAP = {
   ENTER_EDIT: '进入编辑状态',
   EXIT_EDIT: '退出编辑状态',
   EDIT_ACTION: '执行编辑操作',
+  SYNC_EDIT: '同步编辑历史',
 } as const
 
 export const PICTURE_EDIT_ACTION_ENUM = {
@@ -40,9 +42,21 @@ export interface PictureEditRequestMessage {
   editAction?: PictureEditAction
 }
 
+export interface PictureEditActionRecord {
+  seq?: number
+  editAction: PictureEditAction
+  userId?: string | null
+  userName?: string | null
+  ts?: number | string | null
+}
+
 export interface PictureEditResponseMessage {
   type: PictureEditMessageType
   message?: string | null
   editAction?: PictureEditAction | null
   user?: UserVO | null
+  /** 编辑动作序号（EDIT_ACTION / SYNC_EDIT），同一图片内单调递增 */
+  seq?: number | null
+  /** 编辑历史（仅 SYNC_EDIT），按执行顺序排列 */
+  history?: PictureEditActionRecord[] | null
 }
