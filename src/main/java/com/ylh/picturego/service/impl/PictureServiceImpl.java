@@ -78,6 +78,16 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
      */
     private static final String DEFAULT_OUT_PAINTING_PROMPT = "扩展画面，保持原有风格、光影和内容自然衔接";
 
+    /**
+     * 批量抓取图片最大翻页次数
+     */
+    private static final int BATCH_MAX_PAGES = 10;
+
+    /**
+     * 批量抓取 起始下标 + 数量 的上限
+     */
+    private static final int BATCH_MAX_RANGE = 200;
+
     @Resource
     private UserService userService;
 
@@ -222,7 +232,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
             boolean result = this.saveOrUpdate(newPicture);
             ThrowUtils.throwIf(!result, ErrorCode.SYSTEM_ERROR, "上传数据库失败");
             // 私有空间操作
-            if (ObjUtil.equal(finalSpaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
+            if (!ObjUtil.equal(finalSpaceId, SpaceConstant.PUBLIC_SPACE_ID)) {
                 // 校验空间
                 Space space = spaceService.getById(finalSpaceId);
                 ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
@@ -619,53 +629,129 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         // 校验参数
         String searchText = pictureUploadByBatchRequest.getSearchText();
         Integer count = pictureUploadByBatchRequest.getCount();
-        ThrowUtils.throwIf(count > 30, ErrorCode.PARAMS_ERROR, "数量不能超过30");
+        Integer startIndex = pictureUploadByBatchRequest.getStartIndex();
+        ThrowUtils.throwIf(StrUtil.isBlank(searchText), ErrorCode.PARAMS_ERROR, "搜索关键词不能为空");
+        ThrowUtils.throwIf(count == null || count < 1 || count > 30, ErrorCode.PARAMS_ERROR, "数量必须在1~30之间");
+        if (startIndex == null) {
+            startIndex = 0;
+        }
+        ThrowUtils.throwIf(startIndex < 0, ErrorCode.PARAMS_ERROR, "起始下标不能小于0");
+        ThrowUtils.throwIf(startIndex + count > BATCH_MAX_RANGE, ErrorCode.PARAMS_ERROR, "起始下标与数量之和不能超过" + BATCH_MAX_RANGE);
         // 获取名称前缀，默认使用搜索关键词
         String namePrefix = pictureUploadByBatchRequest.getNamePrefix();
         if (StrUtil.isBlank(namePrefix)) {
             namePrefix = searchText;
         }
-        // 抓取内容
-        String fetchUrl = String.format("https://cn.bing.com/images/async?q=%s&mmasync=1", searchText);
-        Document document = null;
-        try {
-            document = Jsoup.connect(fetchUrl).get();
-        } catch (IOException e) {
-            log.error("获取网页失败", e);
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "获取网页失败");
-        }
-        // 解析内容
-        Element div = document.getElementsByClass("dgControl").first();
-        if (div == null) {
-            log.error("获取元素失败");
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "获取元素失败");
-        }
-        Elements imgElementList = div.select("img.mimg");
-        // 遍历元素，依次处理上传图片
-        int uploadedCount = 0;
-        for (Element imgElement : imgElementList) {
-            String fileUrl = imgElement.attr("src");
-            if (StrUtil.isBlank(fileUrl)) {
-                log.info("链接为空，已跳过：{}", fileUrl);
-                continue;
+        // 批量设置的分类、标签（选填）
+        String category = StrUtil.trimToNull(pictureUploadByBatchRequest.getCategory());
+        List<String> tags = null;
+        if (CollUtil.isNotEmpty(pictureUploadByBatchRequest.getTags())) {
+            tags = pictureUploadByBatchRequest.getTags().stream()
+                    .filter(StrUtil::isNotBlank)
+                    .map(String::trim)
+                    .distinct()
+                    .collect(Collectors.toList());
+            if (tags.isEmpty()) {
+                tags = null;
             }
-            // 处理图片url，防止转义或和对象存储冲突
-            fileUrl = StrUtil.subBefore(fileUrl, "?", false);
-            // 上传图片
+        }
+        // 翻页抓取图片链接（按出现顺序去重），跳过前 startIndex 张后从指定下标开始上传
+        List<String> candidateUrls = new ArrayList<>();
+        Set<String> seenUrls = new HashSet<>();
+        int rawParsedCount = 0;
+        int pageCount = 0;
+        int nextCandidateIndex = startIndex;
+        boolean exhausted = false;
+        int uploadedCount = 0;
+        while (uploadedCount < count) {
+            // 候选链接不足时继续翻页抓取
+            while (nextCandidateIndex >= candidateUrls.size() && !exhausted && pageCount < BATCH_MAX_PAGES) {
+                BingImagePage page = fetchBingImagePage(searchText, rawParsedCount + 1);
+                pageCount++;
+                if (page == null || page.rawCount() == 0) {
+                    exhausted = true;
+                    break;
+                }
+                rawParsedCount += page.rawCount();
+                int addedCount = 0;
+                for (String url : page.urls()) {
+                    if (seenUrls.add(url)) {
+                        candidateUrls.add(url);
+                        addedCount++;
+                    }
+                }
+                // 本页没有新增链接，后续翻页也不会再新增，提前结束
+                if (addedCount == 0) {
+                    exhausted = true;
+                    break;
+                }
+            }
+            if (nextCandidateIndex >= candidateUrls.size()) {
+                break;
+            }
+            // 从起始下标开始依次上传，失败的链接跳过并继续向后补足
+            String fileUrl = candidateUrls.get(nextCandidateIndex++);
             PictureUploadRequest pictureUploadRequest = new PictureUploadRequest();
             pictureUploadRequest.setName(namePrefix + "_" + (uploadedCount + 1));
             pictureUploadRequest.setUrl(fileUrl);
+            pictureUploadRequest.setCategory(category);
+            pictureUploadRequest.setTags(tags);
+            // 只能批量上传公共空间
+            pictureUploadRequest.setSpaceId(SpaceConstant.PUBLIC_SPACE_ID);
             try {
                 PictureVO pictureVO = uploadPicture(fileUrl, pictureUploadRequest, loginUser);
                 log.info("上传图片成功，新图片id为：{}", pictureVO.getId());
                 uploadedCount++;
             } catch (Exception e) {
                 log.error("上传图片失败，链接为：{}", fileUrl, e);
-                continue;
             }
-            if (uploadedCount >= count) break;
         }
         return uploadedCount;
+    }
+
+    /**
+     * 抓取 Bing 图片搜索异步接口的一页结果
+     *
+     * @param searchText 搜索关键词
+     * @param first      Bing 结果起始序号（1-based）
+     * @return 本页解析结果；请求或解析失败返回 null
+     */
+    private BingImagePage fetchBingImagePage(String searchText, int first) {
+        String fetchUrl = String.format("https://cn.bing.com/images/async?q=%s&mmasync=1&first=%d", searchText, first);
+        Document document;
+        try {
+            document = Jsoup.connect(fetchUrl).get();
+        } catch (IOException e) {
+            log.error("获取网页失败，关键词：{}，first：{}", searchText, first, e);
+            return null;
+        }
+        Element div = document.getElementsByClass("dgControl").first();
+        if (div == null) {
+            log.error("获取元素失败，关键词：{}，first：{}", searchText, first);
+            return null;
+        }
+        Elements imgElementList = div.select("img.mimg");
+        List<String> fileUrlList = new ArrayList<>();
+        for (Element imgElement : imgElementList) {
+            String fileUrl = imgElement.attr("src");
+            if (StrUtil.isBlank(fileUrl)) {
+                log.info("链接为空，已跳过：{}", fileUrl);
+                continue;
+            }
+            // 处理图片url，去掉参数防止转义或和对象存储冲突
+            fileUrl = StrUtil.subBefore(fileUrl, "?", false);
+            fileUrlList.add(fileUrl);
+        }
+        return new BingImagePage(imgElementList.size(), fileUrlList);
+    }
+
+    /**
+     * Bing 图片搜索单页解析结果
+     *
+     * @param rawCount 本页解析到的 img.mimg 原始条数（用于推进翻页）
+     * @param urls     本页有效图片链接
+     */
+    private record BingImagePage(int rawCount, List<String> urls) {
     }
 
     @Override
@@ -885,5 +971,4 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         }
     }
 }
-
 

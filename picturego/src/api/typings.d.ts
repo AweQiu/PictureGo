@@ -210,7 +210,10 @@ interface PictureUploadRequest {
 interface PictureUploadByBatchRequest {
   searchText?: string
   count?: number
+  startIndex?: number
   namePrefix?: string
+  category?: string
+  tags?: string[]
 }
 
 interface SearchPictureByPictureRequest {

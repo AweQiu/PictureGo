@@ -211,10 +211,18 @@ async function handleUrlUpload() {
 
 const batchSearchText = ref('')
 const batchCount = ref(5)
+const batchStartFrom = ref(1)
 const batchNamePrefix = ref('')
+const batchCategory = ref<string | undefined>(undefined)
+const batchTags = ref<string[]>([])
 const batchUploading = ref(false)
 const canBatchUpload = computed(
-  () => !!batchSearchText.value.trim() && typeof batchCount.value === 'number' && batchCount.value >= 1,
+  () =>
+    !!batchSearchText.value.trim() &&
+    typeof batchCount.value === 'number' &&
+    batchCount.value >= 1 &&
+    typeof batchStartFrom.value === 'number' &&
+    batchStartFrom.value >= 1,
 )
 
 async function handleBatchUpload() {
@@ -227,12 +235,25 @@ async function handleBatchUpload() {
     message.warning('请输入有效的图片数量')
     return
   }
+  if (!batchStartFrom.value || batchStartFrom.value < 1) {
+    message.warning('请输入有效的起始位置')
+    return
+  }
+  const startIndex = batchStartFrom.value - 1
+  if (startIndex + batchCount.value > 200) {
+    message.warning('起始位置与数量之和不能超过 200')
+    return
+  }
+  const tags = batchTags.value.map((tag) => tag.trim()).filter(Boolean)
   batchUploading.value = true
   try {
     const uploadedCount = await uploadPictureByBatch({
       searchText,
       count: batchCount.value,
+      startIndex,
       namePrefix: batchNamePrefix.value.trim() || undefined,
+      category: batchCategory.value?.trim() || undefined,
+      tags: tags.length > 0 ? tags : undefined,
     })
     message.success(`批量上传完成，成功上传 ${uploadedCount} 张图片`)
     emit('uploaded')
@@ -456,7 +477,7 @@ onBeforeUnmount(() => {
         <a-alert
           type="info"
           show-icon
-          message="根据关键词搜索并批量上传图片到公共图库，图片信息将由后端自动解析"
+          message="根据关键词搜索并批量上传图片到公共图库，可从指定位置开始抓取，并可统一设置分类和标签"
           class="batch-tip"
         />
         <a-form-item label="搜索关键词" required>
@@ -466,6 +487,20 @@ onBeforeUnmount(() => {
             :disabled="batchUploading"
             allow-clear
           />
+        </a-form-item>
+        <a-form-item label="起始位置" required>
+          <div class="batch-start">
+            <span>从第</span>
+            <a-input-number
+              v-model:value="batchStartFrom"
+              :min="1"
+              :max="200"
+              :precision="0"
+              :disabled="batchUploading"
+              class="batch-start-input"
+            />
+            <span>张图片开始</span>
+          </div>
         </a-form-item>
         <a-form-item label="图片数量" required>
           <a-input-number
@@ -481,6 +516,25 @@ onBeforeUnmount(() => {
           <a-input
             v-model:value="batchNamePrefix"
             placeholder="请输入图片名称前缀（可选）"
+            :disabled="batchUploading"
+            allow-clear
+          />
+        </a-form-item>
+        <a-form-item label="图片分类">
+          <a-auto-complete
+            v-model:value="batchCategory"
+            placeholder="选填，将统一应用到本次上传的图片"
+            :options="categoryOptions.map((item) => ({ value: item }))"
+            :disabled="batchUploading"
+            allow-clear
+          />
+        </a-form-item>
+        <a-form-item label="图片标签">
+          <a-select
+            v-model:value="batchTags"
+            mode="tags"
+            placeholder="选填，可选择或输入标签，将统一应用到本次上传的图片"
+            :options="tagOptions.map((item) => ({ value: item, label: item }))"
             :disabled="batchUploading"
             allow-clear
           />
@@ -637,6 +691,16 @@ onBeforeUnmount(() => {
 
 .batch-count {
   width: 100%;
+}
+
+.batch-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.batch-start-input {
+  width: 110px;
 }
 
 @media (max-width: 600px) {
