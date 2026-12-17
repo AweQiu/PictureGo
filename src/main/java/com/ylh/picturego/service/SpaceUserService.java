@@ -47,9 +47,10 @@ public interface SpaceUserService extends IService<SpaceUser> {
      * 获取空间成员包装类（列表）
      *
      * @param spaceUserList 空间成员列表
+     * @param loginUser 登录用户
      * @return 空间成员包装类列表
      */
-    List<SpaceUserVO> getSpaceUserVOList(List<SpaceUser> spaceUserList);
+    List<SpaceUserVO> getSpaceUserVOList(List<SpaceUser> spaceUserList, User loginUser);
 
     /**
      * 获取查询对象

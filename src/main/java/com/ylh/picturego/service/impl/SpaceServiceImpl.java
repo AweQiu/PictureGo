@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
+import com.ylh.picturego.manager.auth.SpaceUserAuthManager;
 import com.ylh.picturego.manager.sharding.DynamicShardingManager;
 import com.ylh.picturego.model.dto.space.SpaceAddRequest;
 import com.ylh.picturego.model.dto.space.SpaceQueryRequest;
@@ -53,6 +54,10 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
 
     @Resource
     private SpaceUserService spaceUserService;
+
+    @Resource
+    @Lazy
+    private SpaceUserAuthManager spaceUserAuthManager;
 
     @Resource
     private TransactionTemplate transactionTemplate;
@@ -165,6 +170,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         // 查询用户信息
         User user = userService.getById(space.getUserId());
         spaceVO.setUserVO(UserVO.objToVo(user));
+        // 无空间管理权限时隐藏空间用量信息
+        User loginUser = userService.getLoginUserOrNull(request);
+        spaceUserAuthManager.hideSpaceUsageIfNoPermission(space, spaceVO, loginUser);
         return spaceVO;
     }
 
@@ -182,7 +190,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         Map<Long, List<User>> userIdUserListMap = userService.listByIds(userIdSet).stream()
                 .collect(Collectors.groupingBy(User::getId));
         // 填充用户信息
-        spaceVOList.forEach(spaceVO -> {
+        User loginUser = userService.getLoginUserOrNull(request);
+        for (int i = 0; i < spaceVOList.size(); i++) {
+            SpaceVO spaceVO = spaceVOList.get(i);
             Long userId = spaceVO.getUserId();
             User user = null;
             if (userIdUserListMap.containsKey(userId)) {
@@ -193,7 +203,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
                 userVO = UserVO.builder().userName("用户已注销").build();
             }
             spaceVO.setUserVO(userVO);
-        });
+            // 无空间管理权限时隐藏空间用量信息
+            spaceUserAuthManager.hideSpaceUsageIfNoPermission(spaceList.get(i), spaceVO, loginUser);
+        }
         spaceVOPage.setRecords(spaceVOList);
         return spaceVOPage;
     }
@@ -257,7 +269,6 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space> implements
         }
     }
 }
-
 
 
 

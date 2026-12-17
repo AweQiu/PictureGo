@@ -265,7 +265,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
         }
         // 公共图库分析
         if (queryPublic) {
-            queryWrapper.isNull("spaceId");
+            queryWrapper.eq("spaceId", SpaceConstant.PUBLIC_SPACE_ID);
             return;
         }
         // 指定空间分析

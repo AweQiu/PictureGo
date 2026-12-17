@@ -49,6 +49,18 @@ const canDeletePictures = computed(
     !isTeamSpace.value ||
     (space.value?.permissionList ?? []).includes('picture:delete'),
 )
+// 没有空间分析（空间管理）权限时，不展示空间用量和空间详情
+const canViewSpaceAnalyze = computed(
+  () =>
+    !isTeamSpace.value ||
+    (space.value?.permissionList ?? []).includes('spaceUser:manage'),
+)
+
+watch(canViewSpaceAnalyze, (canView) => {
+  if (!canView && activeTab.value === 'detail') {
+    activeTab.value = 'pictures'
+  }
+})
 
 const levelText = computed(() => {
   if (!space.value) return ''
@@ -308,7 +320,7 @@ onMounted(() => {
           <a-tag v-if="isTeamSpace" color="cyan">团队空间</a-tag>
         </div>
       </div>
-      <div class="space-usage">
+      <div v-if="canViewSpaceAnalyze" class="space-usage">
         <div class="usage-item">
           <span class="usage-label">容量</span>
           <a-progress :percent="sizePercent" size="small" class="usage-bar" />
@@ -325,7 +337,7 @@ onMounted(() => {
       <a-tabs v-model:activeKey="activeTab" class="space-tabs">
         <a-tab-pane key="pictures" tab="图片列表" />
         <a-tab-pane v-if="canUploadPictures" key="upload" tab="上传图片" />
-        <a-tab-pane key="detail" tab="空间详情" />
+        <a-tab-pane v-if="canViewSpaceAnalyze" key="detail" tab="空间详情" />
         <a-tab-pane v-if="!isTeamSpace || canManageMembers" key="edit" tab="编辑空间" />
         <a-tab-pane v-if="canManageMembers" key="members" tab="成员管理" />
       </a-tabs>

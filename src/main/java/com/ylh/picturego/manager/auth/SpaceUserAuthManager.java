@@ -11,6 +11,7 @@ import com.ylh.picturego.model.entity.SpaceUser;
 import com.ylh.picturego.model.entity.User;
 import com.ylh.picturego.model.enums.SpaceRoleEnum;
 import com.ylh.picturego.model.enums.SpaceTypeEnum;
+import com.ylh.picturego.model.vo.SpaceVO;
 import com.ylh.picturego.service.SpaceUserService;
 import com.ylh.picturego.service.UserService;
 import jakarta.annotation.Resource;
@@ -108,5 +109,34 @@ public class SpaceUserAuthManager {
                 }
         }
         return new ArrayList<>();
+    }
+
+    /**
+     * 根据空间权限隐藏空间用量信息
+     * <p>
+     * 只有系统管理员或拥有空间管理权限的用户可以查看空间用量（已用容量、已用数量），
+     * 其他用户看到的用量统一置为 0。
+     *
+     * @param space     空间
+     * @param spaceVO   空间封装类
+     * @param loginUser 登录用户
+     */
+    public void hideSpaceUsageIfNoPermission(Space space, SpaceVO spaceVO, User loginUser) {
+        if (spaceVO == null) {
+            return;
+        }
+        if (space != null && loginUser != null) {
+            // 系统管理员或拥有空间管理权限的用户可以查看用量
+            if (userService.isAdmin(loginUser)) {
+                return;
+            }
+            List<String> permissionList = getPermissionList(space, loginUser);
+            if (permissionList.contains(SpaceUserPermissionConstant.SPACE_USER_MANAGE)) {
+                return;
+            }
+        }
+        // 隐藏空间用量信息
+        spaceVO.setTotalSize(0L);
+        spaceVO.setTotalCount(0L);
     }
 }

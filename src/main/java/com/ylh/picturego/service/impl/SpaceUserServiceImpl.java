@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ylh.picturego.constant.SpaceConstant;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
+import com.ylh.picturego.manager.auth.SpaceUserAuthManager;
 import com.ylh.picturego.model.dto.spaceuser.SpaceUserAddRequest;
 import com.ylh.picturego.model.dto.spaceuser.SpaceUserQueryRequest;
 import com.ylh.picturego.model.entity.Space;
@@ -47,6 +48,10 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
     @Resource
     @Lazy
     private SpaceService spaceService;
+
+    @Resource
+    @Lazy
+    private SpaceUserAuthManager spaceUserAuthManager;
 
     @Override
     public long addSpaceUser(SpaceUserAddRequest spaceUserAddRequest) {
@@ -108,7 +113,7 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
     }
 
     @Override
-    public List<SpaceUserVO> getSpaceUserVOList(List<SpaceUser> spaceUserList) {
+    public List<SpaceUserVO> getSpaceUserVOList(List<SpaceUser> spaceUserList, User loginUser) {
         // 判断输入列表是否为空
         if (CollUtil.isEmpty(spaceUserList)) {
             return Collections.emptyList();
@@ -138,7 +143,10 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
             if (spaceIdSpaceListMap.containsKey(spaceId)) {
                 space = spaceIdSpaceListMap.get(spaceId).getFirst();
             }
-            spaceUserVO.setSpace(SpaceVO.objToVo(space));
+            SpaceVO spaceVO = SpaceVO.objToVo(space);
+            // 无空间管理权限时隐藏空间用量信息
+            spaceUserAuthManager.hideSpaceUsageIfNoPermission(space, spaceVO, loginUser);
+            spaceUserVO.setSpace(spaceVO);
         });
         return spaceUserVOList;
     }
@@ -169,7 +177,6 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
                 .exists();
     }
 }
-
 
 
 

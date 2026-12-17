@@ -183,10 +183,15 @@ public class SpaceController {
         // 查询数据库
         Space space = spaceService.getById(id);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
-        // 获取权限列表
+        // 获取登录用户
         User loginUser = userService.getLoginUser(request);
+        // 校验空间访问权限（系统管理员放行，便于后台管理）
+        if (!userService.isAdmin(loginUser)) {
+            spaceService.checkSpaceAuth(loginUser, space);
+        }
+        // 获取权限列表
         List<String> permissionList = spaceUserAuthManager.getPermissionList(space, loginUser);
-        // 获取封装类
+        // 获取封装类（无空间管理权限时会在内部隐藏用量信息）
         SpaceVO spaceVO = spaceService.getSpaceVO(space, request);
         spaceVO.setPermissionList(permissionList);
         return ResultUtils.success(spaceVO);
