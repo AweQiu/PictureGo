@@ -255,6 +255,7 @@ async function handleDelete(record: Picture) {
     message.error(error instanceof Error ? error.message : '删除失败')
   }
 }
+
 </script>
 
 <template>

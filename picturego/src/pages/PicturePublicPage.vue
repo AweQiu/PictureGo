@@ -4,6 +4,7 @@ import { useUserStore } from '../store/user'
 import PictureManagePage from './PictureManagePage.vue'
 import PictureMyPublicPanel from '../components/PictureMyPublicPanel.vue'
 import SpaceAnalyzePanel from '../components/SpaceAnalyzePanel.vue'
+import GallerySettingsPanel from '../components/GallerySettingsPanel.vue'
 
 const userStore = useUserStore()
 
@@ -24,6 +25,9 @@ const activeTab = ref('mine')
       </a-tab-pane>
       <a-tab-pane key="all" tab="全站图片">
         <PictureManagePage />
+      </a-tab-pane>
+      <a-tab-pane key="settings" tab="图库设置">
+        <GallerySettingsPanel />
       </a-tab-pane>
     </a-tabs>
     <PictureMyPublicPanel v-else />
