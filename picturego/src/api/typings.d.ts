@@ -211,9 +211,16 @@ interface PictureUploadByBatchRequest {
   searchText?: string
   count?: number
   startIndex?: number
+  urlList?: string[]
   namePrefix?: string
   category?: string
   tags?: string[]
+}
+
+interface BatchImagePreviewVO {
+  index?: number
+  url?: string
+  thumbUrl?: string
 }
 
 interface SearchPictureByPictureRequest {

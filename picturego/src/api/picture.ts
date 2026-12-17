@@ -48,6 +48,10 @@ export function uploadPictureByBatch(data: PictureUploadByBatchRequest) {
   return request.post<unknown, number>('/picture/upload/batch', data)
 }
 
+export function previewPictureByBatch(data: PictureUploadByBatchRequest) {
+  return request.post<unknown, BatchImagePreviewVO[]>('/picture/upload/batch/preview', data)
+}
+
 export function updatePicture(data: PictureUpdateRequest) {
   return request.post<unknown, boolean>('/picture/update', data)
 }

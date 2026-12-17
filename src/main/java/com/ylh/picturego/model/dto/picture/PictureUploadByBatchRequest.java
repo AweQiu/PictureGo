@@ -41,5 +41,10 @@ public class PictureUploadByBatchRequest implements Serializable {
      */
     private List<String> tags;
 
+    /**
+     * 指定要上传的图片 URL 列表（预览后确认上传时传入）
+     */
+    private List<String> urlList;
+
     private static final long serialVersionUID = 1L;
 }

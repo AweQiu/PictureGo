@@ -18,6 +18,7 @@ import com.ylh.picturego.manager.auth.model.SpaceUserPermissionConstant;
 import com.ylh.picturego.model.dto.picture.*;
 import com.ylh.picturego.model.entity.Picture;
 import com.ylh.picturego.model.entity.User;
+import com.ylh.picturego.model.vo.BatchImagePreviewVO;
 import com.ylh.picturego.model.vo.PictureTagCategory;
 import com.ylh.picturego.model.vo.PictureVO;
 import com.ylh.picturego.service.PictureService;
@@ -92,6 +93,20 @@ public class PictureController {
         ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(pictureService.uploadPictureByBatch(pictureUploadByBatchRequest, loginUser));
+    }
+
+    /**
+     * 预览批量抓取的图片（只抓取链接，不上传）
+     * @param pictureUploadByBatchRequest 图片批量抓取请求
+     * @return 图片预览列表
+     */
+    @PostMapping("/upload/batch/preview")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public Result<List<BatchImagePreviewVO>> previewPictureByBatch(
+            @RequestBody PictureUploadByBatchRequest pictureUploadByBatchRequest
+    ) {
+        ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+        return ResultUtils.success(pictureService.previewPictureByBatch(pictureUploadByBatchRequest));
     }
 
     /**

@@ -8,6 +8,7 @@ import com.ylh.picturego.api.imagesearch.model.ImageSearchResult;
 import com.ylh.picturego.model.dto.picture.*;
 import com.ylh.picturego.model.entity.Picture;
 import com.ylh.picturego.model.entity.User;
+import com.ylh.picturego.model.vo.BatchImagePreviewVO;
 import com.ylh.picturego.model.vo.PictureTagCategory;
 import com.ylh.picturego.model.vo.PictureVO;
 
@@ -144,6 +145,13 @@ public interface PictureService extends IService<Picture> {
      * @return 图片数量
      */
     Integer uploadPictureByBatch(PictureUploadByBatchRequest pictureUploadByBatchRequest, User loginUser);
+
+    /**
+     * 预览批量抓取的图片（只抓取链接，不上传）
+     * @param pictureUploadByBatchRequest 图片批量抓取请求
+     * @return 图片预览列表
+     */
+    List<BatchImagePreviewVO> previewPictureByBatch(PictureUploadByBatchRequest pictureUploadByBatchRequest);
 
     /**
      * 清理图片文件（异步）
