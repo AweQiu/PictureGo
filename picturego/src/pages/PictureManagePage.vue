@@ -2,10 +2,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import { Modal, message } from 'ant-design-vue'
 import {
   AuditOutlined,
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   FileSearchOutlined,
   ReloadOutlined,
@@ -19,6 +20,7 @@ import {
   reviewPicture,
 } from '../api/picture'
 import { getUserVOById } from '../api/user'
+import PictureBatchEditModal from '../components/PictureBatchEditModal.vue'
 import PictureEditModal from '../components/PictureEditModal.vue'
 import { PUBLIC_SPACE_ID } from '../constants/space'
 import {
@@ -98,6 +100,8 @@ async function fetchData() {
     const records = page.records ?? []
     pictureList.value = records
     total.value = Number(page.total ?? 0)
+    selectedRowKeys.value = []
+    selectedRows.value = []
     await resolveReviewerNames(records)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '查询图片失败')
@@ -167,6 +171,86 @@ const columns = [
 // ---------- 编辑信息及重新上传 ----------
 const editVisible = ref(false)
 const editingPicture = ref<Picture | null>(null)
+
+// ---------- 批量编辑（仅分类、标签、重命名） ----------
+const batchEditVisible = ref(false)
+const batchDeleting = ref(false)
+const selectedRowKeys = ref<(number | string)[]>([])
+const selectedRows = ref<Picture[]>([])
+const rowSelection = computed(() => ({
+  selectedRowKeys: selectedRowKeys.value,
+  onChange: (keys: (number | string)[], rows: Picture[]) => {
+    selectedRowKeys.value = keys
+    selectedRows.value = rows
+  },
+}))
+
+function openBatchEdit() {
+  if (selectedRows.value.length === 0) {
+    message.warning('请先勾选当前页要编辑的图片')
+    return
+  }
+  batchEditVisible.value = true
+}
+
+function handleBatchEditSaved() {
+  fetchData()
+}
+
+function handleBatchMenuClick({ key }: { key: string | number }) {
+  if (selectedRows.value.length === 0 || batchDeleting.value) return
+  if (key === 'edit') {
+    openBatchEdit()
+  } else if (key === 'delete') {
+    handleBatchDelete()
+  }
+}
+
+/** 批量删除：前端分批调用单张删除接口（限制并发，部分失败不影响其它图片） */
+const BATCH_DELETE_CONCURRENCY = 5
+
+async function handleBatchDelete() {
+  if (selectedRows.value.length === 0) return
+  const ids = selectedRows.value
+    .map((picture) => picture.id)
+    .filter((id): id is string => id !== undefined && id !== '')
+  if (ids.length === 0) return
+  const deleteAllCurrentPage =
+    ids.length === pictureList.value.length && pagination.current > 1
+  Modal.confirm({
+    title: '批量删除',
+    content: `确定删除选中的 ${ids.length} 张图片吗？删除后不可恢复`,
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    centered: true,
+    onOk: async () => {
+      batchDeleting.value = true
+      try {
+        const results: PromiseSettledResult<boolean>[] = []
+        for (let i = 0; i < ids.length; i += BATCH_DELETE_CONCURRENCY) {
+          const chunk = ids.slice(i, i + BATCH_DELETE_CONCURRENCY)
+          results.push(
+            ...(await Promise.allSettled(chunk.map((id) => deletePicture({ id })))),
+          )
+        }
+        const successCount = results.filter((result) => result.status === 'fulfilled').length
+        const failCount = ids.length - successCount
+        if (failCount === 0) {
+          message.success(`已删除 ${successCount} 张图片`)
+        } else {
+          message.warning(`成功删除 ${successCount} 张，失败 ${failCount} 张，可刷新后重试`)
+        }
+        if (failCount === 0 && deleteAllCurrentPage) {
+          pagination.current -= 1
+        }
+        fetchData()
+      } finally {
+        batchDeleting.value = false
+      }
+    },
+  })
+}
 
 function openEdit(record: Picture) {
   editingPicture.value = record
@@ -308,12 +392,28 @@ async function handleDelete(record: Picture) {
         <template #icon><ReloadOutlined /></template>
         刷新
       </a-button>
+      <a-dropdown :disabled="selectedRows.length === 0 || batchDeleting">
+        <a-button
+          :disabled="selectedRows.length === 0 || batchDeleting"
+          :loading="batchDeleting"
+        >
+          批量操作{{ selectedRows.length > 0 ? `（${selectedRows.length}）` : '' }}
+          <DownOutlined />
+        </a-button>
+        <template #overlay>
+          <a-menu @click="handleBatchMenuClick">
+            <a-menu-item key="edit">编辑</a-menu-item>
+            <a-menu-item key="delete" danger>删除</a-menu-item>
+          </a-menu>
+        </template>
+      </a-dropdown>
     </div>
 
     <a-table
       :columns="columns"
       :data-source="pictureList"
       :loading="loading"
+      :row-selection="rowSelection"
       :pagination="{
         current: pagination.current,
         pageSize: pagination.pageSize,
@@ -417,6 +517,13 @@ async function handleDelete(record: Picture) {
     :picture="editingPicture"
     admin
     @saved="fetchData"
+  />
+
+  <PictureBatchEditModal
+    v-model:open="batchEditVisible"
+    :pictures="selectedRows"
+    :space-id="PUBLIC_SPACE_ID"
+    @saved="handleBatchEditSaved"
   />
 
   <a-modal

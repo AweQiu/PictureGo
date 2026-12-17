@@ -997,17 +997,22 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture> impl
         String category = pictureEditByBatchRequest.getCategory();
         List<String> tags = pictureEditByBatchRequest.getTags();
         ThrowUtils.throwIf(
-        CollUtil.isEmpty(pictureIdList) ||
-                ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID) ||
-                StrUtil.isBlank(category) ||
-                CollUtil.isEmpty(tags),
+                CollUtil.isEmpty(pictureIdList) ||
+                        StrUtil.isBlank(category) ||
+                        CollUtil.isEmpty(tags),
                 ErrorCode.PARAMS_ERROR
         );
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
-        // 空间权限校验
-        Space space = spaceService.getById(spaceId);
-        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-        ThrowUtils.throwIf(!space.getUserId().equals(loginUser.getId()), ErrorCode.NO_AUTH_ERROR, "无权限访问");
+        boolean isPublic = ObjUtil.equal(spaceId, SpaceConstant.PUBLIC_SPACE_ID);
+        if (isPublic) {
+            // 公共图库：仅管理员可批量编辑
+            ThrowUtils.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR, "仅管理员可编辑公共图库图片");
+        } else {
+            // 空间权限校验
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            ThrowUtils.throwIf(!space.getUserId().equals(loginUser.getId()), ErrorCode.NO_AUTH_ERROR, "无权限访问");
+        }
         // 判断图片是否存在（仅选择需要字段）
         List<Picture> pictureList = this.lambdaQuery()
                 .select(Picture::getId, Picture::getSpaceId)
