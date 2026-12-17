@@ -6,6 +6,8 @@ import com.ylh.picturego.common.ResultUtils;
 import com.ylh.picturego.constant.UserConstant;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
+import com.ylh.picturego.manager.auth.annotation.SaSpaceCheckPermission;
+import com.ylh.picturego.manager.auth.model.SpaceUserPermissionConstant;
 import com.ylh.picturego.model.dto.space.analyze.*;
 import com.ylh.picturego.model.entity.Space;
 import com.ylh.picturego.model.entity.User;
@@ -41,6 +43,7 @@ public class SpaceAnalyzeController {
      * @return 空间使用分析响应
      */
     @PostMapping("/usage")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<SpaceUsageAnalyzeResponse> getSpaceUsageAnalyze(
             @RequestBody SpaceUsageAnalyzeRequest spaceUsageAnalyzeRequest,
             HttpServletRequest request
@@ -59,6 +62,7 @@ public class SpaceAnalyzeController {
      * @return 空间分类分析响应
      */
     @PostMapping("/category")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<List<SpaceCategoryAnalyzeResponse>> getSpaceCategoryAnalyze(
             @RequestBody SpaceCategoryAnalyzeRequest spaceCategoryAnalyzeRequest,
             HttpServletRequest request
@@ -77,6 +81,7 @@ public class SpaceAnalyzeController {
      * @return 空间标签分析响应
      */
     @PostMapping("/tag")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<List<SpaceTagAnalyzeResponse>> getSpaceTagAnalyze(
             @RequestBody SpaceTagAnalyzeRequest spaceTagAnalyzeRequest,
             HttpServletRequest request
@@ -95,6 +100,7 @@ public class SpaceAnalyzeController {
      * @return 空间大小分析响应
      */
     @PostMapping("/size")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<List<SpaceSizeAnalyzeResponse>> getSpaceSizeAnalyze(
             @RequestBody SpaceSizeAnalyzeRequest spaceSizeAnalyzeRequest,
             HttpServletRequest request
@@ -113,6 +119,7 @@ public class SpaceAnalyzeController {
      * @return 空间用户分析响应
      */
     @PostMapping("/user")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<List<SpaceUserAnalyzeResponse>> getSpaceUserAnalyze(
             @RequestBody SpaceUserAnalyzeRequest spaceUserAnalyzeRequest,
             HttpServletRequest request

@@ -10,6 +10,8 @@ import com.ylh.picturego.constant.UserConstant;
 import com.ylh.picturego.exception.ErrorCode;
 import com.ylh.picturego.exception.ThrowUtils;
 import com.ylh.picturego.manager.auth.SpaceUserAuthManager;
+import com.ylh.picturego.manager.auth.annotation.SaSpaceCheckPermission;
+import com.ylh.picturego.manager.auth.model.SpaceUserPermissionConstant;
 import com.ylh.picturego.model.dto.space.SpaceAddRequest;
 import com.ylh.picturego.model.dto.space.SpaceEditRequest;
 import com.ylh.picturego.model.dto.space.SpaceQueryRequest;
@@ -68,6 +70,7 @@ public class SpaceController {
      * @return 结果
      */
     @PostMapping("/delete")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<Boolean> deleteSpace(
             @RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request
@@ -123,6 +126,7 @@ public class SpaceController {
      * @return 结果
      */
     @PostMapping("/edit")
+    @SaSpaceCheckPermission(value = SpaceUserPermissionConstant.SPACE_USER_MANAGE)
     public Result<Boolean> editSpace(
             @RequestBody SpaceEditRequest spaceEditRequest,
             HttpServletRequest request
